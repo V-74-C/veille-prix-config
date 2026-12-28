@@ -1,0 +1,116 @@
+{
+  "currency": "EUR",
+  "region": "FR",
+  "pricing_rules": {
+    "auto_update_targets": true,
+    "window_days": 30,
+    "target_discount_pct": 8,
+    "min_days_for_rolling_avg": 7
+  },
+  "already_owned": [
+    "SSD M.2 1 To actuel"
+  ],
+  "components": [
+    {
+      "name": "Thermaltake The Tower 300 - Bumblebee",
+      "category": "Boîtier",
+      "alternatives": [],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure les autres coloris."
+    },
+    {
+      "name": "AMD Ryzen 7 9800X3D",
+      "category": "Processeur",
+      "alternatives": [],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
+    },
+    {
+      "name": "MSI MAG B850M Mortar WiFi",
+      "category": "Carte mère",
+      "alternatives": [],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Format micro-ATX AM5, neuf uniquement, vendeur fiable UE."
+    },
+    {
+      "name": "RTX 5070 Ti 16 Go (Noire)",
+      "category": "Carte graphique",
+      "alternatives": [
+        "Asus PRIME GeForce RTX 5070 Ti 16 Go",
+        "MSI GeForce RTX 5070 Ti 16 Go Ventus 3X",
+        "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go"
+      ],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les 3 références."
+    },
+    {
+      "name": "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)",
+      "category": "Mémoire RAM",
+      "alternatives": [
+        "G.Skill Trident Z5 Neo 32 Go (2x16 Go) DDR5-6000 CL30 (Noir)",
+        "Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"
+      ],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Noir, kit 2x16 Go CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance)."
+    },
+    {
+      "name": "NZXT Kraken Elite 360 (Noir, non-RGB)",
+      "category": "Refroidissement",
+      "alternatives": [],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant."
+    },
+    {
+      "name": "SSD NVMe M.2 2 To (optionnel)",
+      "category": "Stockage",
+      "alternatives": [
+        "WD Black SN850X 2 To",
+        "Samsung 990 Pro 2 To"
+      ],
+      "optional": true,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement."
+    },
+    {
+      "name": "Alimentation 850W ATX 3.1",
+      "category": "Alimentation",
+      "alternatives": [
+        "Corsair RM850x (2024) 850W ATX 3.1",
+        "Seasonic Focus GX-850 ATX 3.1"
+      ],
+      "optional": false,
+      "market_avg_30d_eur": null,
+      "historical_low_eur": null,
+      "target_price_eur": null,
+      "max_price_eur": null,
+      "notes": "Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x."
+    }
+  ]
+}

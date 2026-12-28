@@ -12,7 +12,7 @@
   ],
   "components": [
     {
-      "name": "Thermaltake The Tower 300 - Bumblebee",
+      "name": "Thermaltake The Tower 600 - Bumblebee",
       "category": "Boîtier",
       "alternatives": [],
       "optional": false,
@@ -20,7 +20,7 @@
       "historical_low_eur": null,
       "target_price_eur": null,
       "max_price_eur": null,
-      "notes": "Édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure les autres coloris."
+      "notes": "Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris."
     },
     {
       "name": "AMD Ryzen 7 9800X3D",
@@ -34,15 +34,18 @@
       "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
     },
     {
-      "name": "MSI MAG B850M Mortar WiFi",
+      "name": "Carte mère ATX B850 WiFi",
       "category": "Carte mère",
-      "alternatives": [],
+      "alternatives": [
+        "MSI MAG B850 Tomahawk MAX WiFi",
+        "ASUS TUF Gaming B850-Plus WiFi"
+      ],
       "optional": false,
       "market_avg_30d_eur": null,
       "historical_low_eur": null,
       "target_price_eur": null,
       "max_price_eur": null,
-      "notes": "Format micro-ATX AM5, neuf uniquement, vendeur fiable UE."
+      "notes": "Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M)."
     },
     {
       "name": "RTX 5070 Ti 16 Go (Noire)",

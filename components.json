@@ -16,9 +16,9 @@
       "category": "Boîtier",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 187,
+      "market_avg_30d_eur": 191,
       "historical_low_eur": 176.88,
-      "target_price_eur": 172,
+      "target_price_eur": 176,
       "max_price_eur": null,
       "notes": "Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris."
     },
@@ -28,7 +28,7 @@
       "alternatives": [],
       "optional": false,
       "market_avg_30d_eur": 428,
-      "historical_low_eur": 369.85,
+      "historical_low_eur": 408.9,
       "target_price_eur": 394,
       "max_price_eur": null,
       "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
@@ -70,9 +70,9 @@
         "Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"
       ],
       "optional": false,
-      "market_avg_30d_eur": 700,
-      "historical_low_eur": 669.99,
-      "target_price_eur": 644,
+      "market_avg_30d_eur": 710,
+      "historical_low_eur": 699.9,
+      "target_price_eur": 653,
       "max_price_eur": null,
       "notes": "Noir, kit 2x16 Go CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance)."
     },
@@ -81,9 +81,9 @@
       "category": "Refroidissement",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 252,
+      "market_avg_30d_eur": 250,
       "historical_low_eur": 247.8,
-      "target_price_eur": 232,
+      "target_price_eur": 230,
       "max_price_eur": null,
       "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant."
     },
@@ -110,7 +110,7 @@
       ],
       "optional": false,
       "market_avg_30d_eur": 148,
-      "historical_low_eur": 119.9,
+      "historical_low_eur": 142.49,
       "target_price_eur": 136,
       "max_price_eur": null,
       "notes": "Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x."

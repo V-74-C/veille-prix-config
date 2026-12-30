@@ -6,11 +6,14 @@ Ces instructions s'appliquent à toutes les exécutions de veille prix (matin 10
 
 1. **Niveau 1 — Prioritaire (temps réel via `curl` / Python `urllib`)**
    - `comparateur-gamer.fr` (mis à jour quotidiennement à 09h, 14 marchands FR : Amazon.fr, TopAchat, Cdiscount, RueDuCommerce, Fnac, Darty, Cybertek, Grosbill, Materiel.net, LDLC, PcComponentes…). **Toujours vérifier la mention `Prix mis à jour le JJ/MM/AAAA à HHh`.**
-   - Pages produit directes répondant en `HTTP 200 OK` sans blocage anti-bot :
+   - Pages produit / bons plans directes répondant en `HTTP 200 OK` sans blocage anti-bot :
      - `alternate.fr` (prix JSON-LD + `9,90 €` de port vers la France)
-     - `infomaxparis.com` (prix JSON-LD + `11,00 €` de port vers la France ; noter que certains User-Agents Python reçoivent 403, utiliser `curl -sSL -A "Mozilla/5.0"`)
+     - `infomaxparis.com` (prix JSON-LD + `11,90 €` de port vers la France ; utiliser `curl -sSL -A "Mozilla/5.0"` — les User-Agents Python par défaut ou Chrome complet peuvent recevoir `403`)
      - `compumsa.eu`
-     - `corsair.com/fr/fr`
+     - `topachat.com` (notamment `https://www.topachat.com/bon-plan` pour vérifier les codes promo panier et bundles actifs)
+   - Domaines autorisés pouvant renvoyer `HTTP 403` en `curl` direct (anti-bot — ne pas contourner) :
+     - `cybertek.fr` : suivi quotidiennement sur `comparateur-gamer.fr` (09h) et consultable en complément via `google:browse`
+     - `corsair.com/fr/fr` : consultable en complément via `google:browse` si besoin
 
 2. **Niveau 2 — Complément sous contrôle strict de fraîcheur (`≤ 48 h`)**
    - `idealo.fr` via `google:browse` **uniquement** après avoir lu la mention `Données datant du JJ/MM/AAAA HH:MM`.
@@ -57,8 +60,9 @@ Ces instructions s'appliquent à toutes les exécutions de veille prix (matin 10
 | RTX 5070 Ti 16 Go — Asus TUF OC | EAN `4711387861455` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455) |
 | RAM DDR5-6000 CL30 — Corsair Vengeance | `CMK32GX5M2B6000Z30` (AMD EXPO) · EAN `840006673293` | [Alternate.fr](https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485) · [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293) |
 | RAM DDR5-6000 CL30 — G.Skill Trident Z5 Neo | `F5-6000J3038F16GX2-TZ5N` · EAN `4713294230454` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454) |
-| NZXT Kraken Elite 360 (Noir, non-RGB) | `RL-KN36E-B2` (2024/v2) · EAN `5056547204130` | [Alternate.fr](https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060) · [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130) |
+| NZXT Kraken Elite 360 (Noir, non-RGB) | `RL-KN36E-B2` (2024/v2) · EAN `5056547204130` | [Cybertek](https://www.cybertek.fr/nzxt-kraken-elite-360-158031) · [Alternate.fr](https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060) · [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130) |
 | SSD NVMe 2 To — Samsung 990 Pro | `MZ-V9P2T0BW` (sans dissip.) · EAN `8806094215038` | [Infomax Paris](https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html) · [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038) |
 | SSD NVMe 2 To — WD Black SN850X | `WDS200T2X0E` (sans dissip.) · EAN `718037891408` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408) |
 | Alimentation 850W ATX 3.1 — Corsair | RM850x (2024) `CP-9020270-EU` · EAN `840006667445` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445) · [Alternate.fr](https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063) |
 | Alimentation 850W ATX 3.1 — Seasonic | Focus GX-850 ATX 3.1 · EAN `4711173878438` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438) |
+| Offres groupées & codes promo panier | Codes promo actifs (TopAchat) | [TopAchat Bons plans](https://www.topachat.com/bon-plan) |

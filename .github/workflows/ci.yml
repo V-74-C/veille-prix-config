@@ -1,0 +1,37 @@
+name: CI Veille Prix PC
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run pipeline unit tests
+        run: python3 -m unittest discover -s scripts -p "test_*.py" -v
+      - name: Validate config, CSV, rapport.html, state, variants and embed
+        run: python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html
+      - name: Check inline JS syntax in index.html
+        run: |
+          python3 - << 'EOF'
+          import re, subprocess, sys, tempfile
+          html = open("index.html", encoding="utf-8").read()
+          blocks = re.findall(r"<script(?![^>]*src=)[^>]*>(.*?)</script>", html, re.S)
+          if not blocks:
+              sys.exit("No inline script blocks found in index.html")
+          for i, b in enumerate(blocks):
+              with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as f:
+                  f.write(b)
+                  f.flush()
+                  subprocess.run(["node", "--check", f.name], check=True)
+          print(f"JS SYNTAX OK ({len(blocks)} inline block(s))")
+          EOF

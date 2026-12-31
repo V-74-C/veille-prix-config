@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Update price_history.csv & components.json (strict target lock) and render Gmail-safe rapport.html."""
+"""Update price_history.csv, components.json (strict target lock), last_run_state.json,
+variants_latest.json, offline index.html embed, and render Gmail-safe rapport.html.
+"""
 
 from __future__ import annotations
 
@@ -7,8 +9,8 @@ import argparse
 import csv
 import html as html_lib
 import json
+import re
 import statistics
-import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -67,6 +69,9 @@ BUY_GROUP_LABELS = {
     "noyau_14j": ("Noyau 14j", "#eef2ff", "#3730a3"),
     "gpu": ("GPU", "#faf5ff", "#6b21a8"),
 }
+
+EMBED_START = "<!-- VEILLE_EMBED_START -->"
+EMBED_END = "<!-- VEILLE_EMBED_END -->"
 
 
 def fmt_eur(value: float | int, decimals: int = 2) -> str:
@@ -132,6 +137,61 @@ def save_csv_rows(csv_path: Path, rows: list[dict[str, str]]) -> None:
             writer.writerow({k: r.get(k, "") for k in CSV_COLUMNS})
 
 
+def match_active_odr(
+    cfg: dict[str, Any], comp_name: str, variant: str, run_date: str
+) -> dict[str, Any] | None:
+    best = None
+    for odr in cfg.get("active_odr", []):
+        if odr.get("component") != comp_name:
+            continue
+        valid_until = str(odr.get("valid_until") or "")
+        if valid_until and valid_until < run_date:
+            continue
+        sku_match = str(odr.get("sku_match") or "").lower().strip()
+        if sku_match and sku_match not in (variant or "").lower():
+            continue
+        if best is None or float(odr.get("amount_eur", 0)) > float(best.get("amount_eur", 0)):
+            best = odr
+    return best
+
+
+def embed_dashboard_data(
+    dashboard_path: Path,
+    cfg: dict[str, Any],
+    csv_text: str,
+    variants_data: dict[str, Any] | None,
+    state_data: dict[str, Any] | None,
+    run_date: str,
+) -> bool:
+    """Inject offline fallback data between VEILLE_EMBED_START/END markers in index.html."""
+    if not dashboard_path.exists():
+        return False
+    html_src = dashboard_path.read_text(encoding="utf-8")
+    if EMBED_START not in html_src or EMBED_END not in html_src:
+        return False
+
+    embed_obj = {
+        "generated_date": run_date,
+        "components": cfg,
+        "csv": csv_text,
+        "variants": variants_data,
+        "state": state_data,
+    }
+    safe_json = json.dumps(embed_obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    replacement = f'{EMBED_START}\n  <script id="veille-embed-data">window.__VEILLE_EMBED__ = {safe_json};</script>\n  {EMBED_END}'
+    updated = re.sub(
+        re.escape(EMBED_START) + r".*?" + re.escape(EMBED_END),
+        lambda _: replacement,
+        html_src,
+        count=1,
+        flags=re.S,
+    )
+    if updated != html_src:
+        dashboard_path.write_text(updated, encoding="utf-8", newline="\n")
+        return True
+    return False
+
+
 def evaluate_status(
     total_eur: float,
     comp: dict[str, Any],
@@ -174,8 +234,8 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
     critical = item["critical_stock"]
     crit_reason = item.get("critical_reason", "")
     prev_total = item.get("prev_total")
+    odr = item.get("active_odr")
 
-    # Group pill
     g_key = comp.get("buy_group", "passif")
     g_label, g_bg, g_fg = BUY_GROUP_LABELS.get(g_key, BUY_GROUP_LABELS["passif"])
     group_pill = (
@@ -183,10 +243,8 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
         f'background-color:{g_bg};color:{g_fg};font-size:10px;font-weight:600;">{esc(g_label)}</span>'
     )
 
-    # Shipping line
     ship_txt = "Livraison offerte" if ship == 0 else f"dont {fmt_eur(ship)} port"
 
-    # Delta vs J-1
     if prev_total is None:
         delta_html = '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">nouveau</div>'
     else:
@@ -198,13 +256,19 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
         else:
             delta_html = f'<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:3px;">▲ {esc(fmt_signed_eur(diff))}</div>'
 
-    # Gap to target
+    odr_html = ""
+    if odr:
+        amt = float(odr.get("amount_eur", 0))
+        net_odr = round(total - amt, 2)
+        until = fmt_date_short(odr["valid_until"]) if odr.get("valid_until") else ""
+        until_txt = f" ({until})" if until else ""
+        odr_html = f'<div style="font-size:10px;color:#15803d;font-weight:700;margin-top:2px;">Net ODR -{fmt_eur(amt, 0)} : {esc(fmt_eur(net_odr))}{esc(until_txt)}</div>'
+
     gap_eur = round(total - target, 2)
     gap_pct = (gap_eur / target) * 100.0 if target > 0 else 0.0
     gap_color = "#166534" if gap_eur <= 0 else ("#92400e" if gap_pct <= 7 else "#64748b")
     gap_html = f'<div style="font-size:10px;font-weight:700;color:{gap_color};margin-top:2px;">{esc(fmt_pct(gap_pct))} · {esc(fmt_signed_eur(gap_eur))}</div>'
 
-    # Status badge
     if status == "ACHETER":
         b_bg, b_fg = "#dcfce7", "#166534"
     elif status == "SURVEILLER":
@@ -249,6 +313,7 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
                       <div style="font-size:14px;font-weight:700;color:#0f172a;">{esc(fmt_eur(total))}</div>
                       <div style="font-size:10px;color:#64748b;margin-top:2px;">{esc(ship_txt)}</div>
                       {delta_html}
+                      {odr_html}
                     </td>
                     <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:18%;">
                       <div style="font-size:11px;color:#0f172a;font-weight:700;">Cible : {esc(fmt_eur(target, 0))}</div>
@@ -277,13 +342,14 @@ def render_html(
 ) -> str:
     mandatory_items = [it for it in items if not it["comp"].get("optional", False)]
     optional_items = [it for it in items if it["comp"].get("optional", False)]
+    is_flash = mode in ("evening", "midday")
 
     total_remaining = round(sum(float(it["row"]["total_eur"]) for it in mandatory_items), 2)
     total_target_watching = round(sum(float(it["comp"]["target_price_eur"]) for it in mandatory_items), 2)
     buy_items = [it for it in items if it["status"] == "ACHETER"]
     watch_items = [it for it in items if it["status"] == "SURVEILLER"]
     crit_mandatory = [it for it in mandatory_items if it["critical_stock"]]
-    evening_alerts = [it for it in items if it.get("triggered_evening")]
+    flash_alerts = [it for it in items if it.get("triggered_evening")]
 
     total_all_mandatory = sum(1 for c in cfg["components"] if not c.get("optional", False))
     purchased_mandatory = [c for c in purchased_comps if not c.get("optional", False)]
@@ -295,11 +361,12 @@ def render_html(
     )
     projected_total = round(spent_total + total_remaining, 2)
 
-    title_str = (
-        "Veille Prix PC — Matin (09h15)"
-        if mode == "morning"
-        else "Veille Prix PC — Flash Soir (18h30)"
-    )
+    if mode == "morning":
+        title_str = "Veille Prix PC — Matin (09h15)"
+    elif mode == "midday":
+        title_str = "Veille Prix PC — Flash Midi Soldes (13h15)"
+    else:
+        title_str = "Veille Prix PC — Flash Soir (18h30)"
 
     dash_url = cfg.get("dashboard_url")
     dash_link_html = (
@@ -311,7 +378,6 @@ def render_html(
         else ""
     )
 
-    # KPI 1 delta
     if prev_total_remaining is not None:
         d_rem = round(total_remaining - prev_total_remaining, 2)
         d_rem_txt = f"{fmt_signed_eur(d_rem)} vs J-1" if abs(d_rem) >= 0.01 else "stable vs J-1"
@@ -319,10 +385,9 @@ def render_html(
         d_rem_txt = "base initiale"
     kpi1_sub = f"{fmt_eur(total_remaining)} ({d_rem_txt}) · {len(mandatory_items)} obl."
 
-    # KPI 2
-    if mode == "evening" and evening_alerts:
+    if is_flash and flash_alerts:
         kpi2_label = "Nouvelles alertes"
-        kpi2_val = str(len(evening_alerts))
+        kpi2_val = str(len(flash_alerts))
         kpi2_color = "#166534"
     else:
         kpi2_label = "Bonnes affaires"
@@ -333,7 +398,6 @@ def render_html(
         sub2_parts.append(f"{len(crit_mandatory)} stock critique")
     kpi2_sub = " · ".join(sub2_parts)
 
-    # KPI 3: economy vs avg30 when >=1 ACHETER, else gap vs targets (much more actionable on RAS days)
     if buy_items:
         eco = round(
             sum(float(it["comp"]["market_avg_30d_eur"]) - float(it["row"]["total_eur"]) for it in buy_items), 2
@@ -350,7 +414,6 @@ def render_html(
         kpi3_color = "#0f172a"
         kpi3_sub = f"{fmt_pct(gap_pct)} vs {fmt_eur(total_target_watching, 0)}"
 
-    # Purchased progress bar (only shown if >= 1 purchased)
     progress_html = ""
     if purchased_comps:
         pct_done = int(round((len(purchased_mandatory) / max(1, total_all_mandatory)) * 100))
@@ -368,19 +431,21 @@ def render_html(
             </td>
           </tr>"""
 
-    # Priority green block (ACHETER or evening triggers)
-    priority_items = evening_alerts if (mode == "evening" and evening_alerts) else buy_items
+    priority_items = flash_alerts if (is_flash and flash_alerts) else buy_items
     buy_block_html = ""
     if priority_items:
         p_rows = []
         for it in priority_items:
             row = it["row"]
             comp = it["comp"]
-            badge = "NOUVEAU" if it.get("is_new_buy") else (
-                f"{fmt_pct(it['drop_vs_morning_pct'])} vs matin"
-                if it.get("drop_vs_morning_pct") is not None
-                else "ACHETER"
-            )
+            if it.get("is_new_buy"):
+                badge = "NOUVEAU"
+            elif it.get("drop_vs_morning_pct") is not None:
+                badge = f"{fmt_pct(it['drop_vs_morning_pct'])} vs matin"
+            elif it.get("critical_stock") and is_flash:
+                badge = "STOCK CRITIQUE"
+            else:
+                badge = "ACHETER"
             p_rows.append(
                 f'<div style="padding:8px 0;border-bottom:1px solid #bbf7d0;">'
                 f'<strong style="color:#14532d;">{esc(display_component_title(comp))}</strong> '
@@ -389,7 +454,7 @@ def render_html(
                 f'(cible {esc(fmt_eur(float(comp["target_price_eur"]), 0))}) · '
                 f'<a href="{esc(row["url"])}" target="_blank" style="color:#14532d;font-weight:700;">Commander →</a></span></div>'
             )
-        heading = "Alertes flash du soir" if mode == "evening" else "À commander aujourd'hui"
+        heading = "Alertes flash" if is_flash else "À commander aujourd'hui"
         buy_block_html = f"""          <tr>
             <td style="padding:0 24px 16px 24px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f0fdf4;border:1px solid #86efac;border-radius:10px;">
@@ -403,7 +468,6 @@ def render_html(
             </td>
           </tr>"""
 
-    # Exceptional bundle block
     bundle_html = ""
     bundle = meta.get("bundle_offer")
     if bundle:
@@ -421,7 +485,6 @@ def render_html(
             </td>
           </tr>"""
 
-    # Critical stock alert block
     crit_html = ""
     if crit_mandatory:
         c_lines = []
@@ -444,7 +507,6 @@ def render_html(
             </td>
           </tr>"""
 
-    # Synthesis bullets (keep concise: max 5 bullets)
     bullets = meta.get("summary_bullets") or []
     summary_html = ""
     if bullets:
@@ -462,17 +524,19 @@ def render_html(
             </td>
           </tr>"""
 
-    # Cart scenarios note (if cheaper same-merchant cart exists)
     cart_html = ""
     cheaper_carts = [sc for sc in (meta.get("cart_scenarios") or []) if sc.get("is_cheaper")]
     if cheaper_carts:
         best_c = cheaper_carts[0]
+        net_tot = best_c.get("net_cart_total_eur", best_c["cart_total_eur"])
+        net_del = best_c.get("net_delta_eur", best_c["delta_eur"])
+        promo_note = f" (code -{best_c['promo_pct']:.0f} %)" if best_c.get("promo_pct", 0) > 0 else " (port unique)"
         cart_html = f"""          <tr>
             <td style="padding:0 24px 16px 24px;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;">
                 <tr>
                   <td style="padding:11px 16px;font-size:12px;color:#115e59;line-height:1.45;">
-                    <strong>Panier groupé avantageux :</strong> {esc(best_c['merchant'])} ({best_c['item_count']} pièces : {esc(', '.join(best_c['components']))}) à <strong>{esc(fmt_eur(best_c['cart_total_eur']))}</strong> port unique vs {esc(fmt_eur(best_c['best_individual_total_eur']))} séparément ({esc(fmt_signed_eur(best_c['delta_eur']))}).
+                    <strong>Panier groupé avantageux :</strong> {esc(best_c['merchant'])} ({best_c['item_count']} pièces : {esc(', '.join(best_c['components']))}) à <strong>{esc(fmt_eur(net_tot))}</strong>{esc(promo_note)} vs {esc(fmt_eur(best_c['best_individual_total_eur']))} séparément ({esc(fmt_signed_eur(net_del))}).
                   </td>
                 </tr>
               </table>
@@ -512,20 +576,58 @@ def render_html(
 
     purchased_block_html = ""
     if purchased_comps:
+        run_dt = datetime.strptime(run_date, "%Y-%m-%d")
+        watching_noyau = [
+            it["comp"]["name"]
+            for it in mandatory_items
+            if it["comp"].get("buy_group") == "noyau_14j"
+        ]
+        noyau_alert_needed = False
         p_items_html = []
         for c in purchased_comps:
             pur = c.get("purchased") or {}
             badge = "REÇU" if c.get("status") == "received" else "COMMANDÉ"
+            ret_pill = ""
+            dl = pur.get("return_deadline")
+            if dl:
+                try:
+                    dl_dt = datetime.strptime(dl, "%Y-%m-%d")
+                    rem_days = (dl_dt - run_dt).days
+                    if rem_days >= 0:
+                        if c.get("buy_group") == "noyau_14j" and watching_noyau:
+                            noyau_alert_needed = True
+                        r_bg, r_fg = ("#fef3c7", "#92400e") if rem_days <= 5 else ("#dcfce7", "#166534")
+                        ret_pill = (
+                            f' <span style="display:inline-block;padding:1px 6px;border-radius:8px;'
+                            f'background-color:{r_bg};color:{r_fg};font-size:10px;font-weight:700;">'
+                            f'Rétractation : J-{rem_days} ({esc(fmt_date_short(dl))})</span>'
+                        )
+                    else:
+                        ret_pill = (
+                            ' <span style="display:inline-block;padding:1px 6px;border-radius:8px;'
+                            'background-color:#f1f5f9;color:#64748b;font-size:10px;font-weight:600;">'
+                            'Rétractation expirée</span>'
+                        )
+                except ValueError:
+                    pass
             p_items_html.append(
                 f"• <strong>{esc(c['name'])}</strong> ({esc(badge)}) — "
                 f"{esc(fmt_eur(float(pur.get('price_eur', 0))))} chez {esc(pur.get('merchant', ''))} "
-                f"le {esc(pur.get('date', ''))}"
+                f"le {esc(pur.get('date', ''))}{ret_pill}"
+            )
+        noyau_note = ""
+        if noyau_alert_needed:
+            noyau_note = (
+                f'<div style="margin-top:8px;padding:7px 10px;background-color:#fffbeb;border:1px solid #fde68a;'
+                f'border-radius:6px;font-size:11px;color:#92400e;"><strong>Rappel fenêtre POST (Noyau 14j) :</strong> '
+                f'il reste à commander {esc(", ".join(watching_noyau))} avant la fin du délai de rétractation pour tester le démarrage.</div>'
             )
         purchased_block_html = f"""          <tr>
             <td style="padding:0 24px 18px 24px;">
               <div style="font-size:13px;font-weight:700;color:#166534;margin-bottom:6px;">Pièces déjà achetées ({len(purchased_comps)})</div>
-              <div style="padding:10px 14px;background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:12px;color:#14532d;line-height:1.6;">
+              <div style="padding:10px 14px;background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:12px;color:#14532d;line-height:1.65;">
                 {"<br>".join(p_items_html)}
+                {noyau_note}
               </div>
             </td>
           </tr>"""
@@ -539,9 +641,9 @@ def render_html(
         else f"phase d'initialisation ({days_count}/{min_days} jours)"
     )
 
-    sources_footer = meta.get("sources_footer") or f"Relevé automatisé du {fmt_date_short(run_date)} via Comparateur-Gamer.fr et pages directes (Alternate.fr, Infomax Paris)."
+    sources_footer = meta.get("sources_footer") or f"Relevé automatisé du {fmt_date_short(run_date)} via Comparateur-Gamer.fr et pages directes (Alternate.fr, Infomax Paris, Compumsa.eu)."
     promo_footer = meta.get("promo_footer") or "Vérification codes promo TopAchat /bon-plan et flux Dealabs RSS intégrée."
-    excluded_footer = meta.get("excluded_footer") or "Occasions, reconditionnés, hors stock, marketplaces et vendeurs < 3,5/5 (getgoods.com, Pearl.fr, AliExpress, Kaufland) exclus."
+    excluded_footer = meta.get("excluded_footer") or "Occasions, reconditionnés, hors stock, marketplaces et vendeurs < 3,5/5 (getgoods.com, Pearl.fr, AliExpress, Kaufland, JoyBuy) exclus."
     already_owned = ", ".join(cfg.get("already_owned", [])) or "aucun"
 
     return f"""<!DOCTYPE html>
@@ -649,21 +751,29 @@ def render_html(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Update CSV/JSON with target lock and render rapport.html.")
+    parser = argparse.ArgumentParser(description="Update CSV/JSON/state/variants with target lock and render rapport.html.")
     parser.add_argument("--config", default="components.json")
     parser.add_argument("--csv", default="price_history.csv")
     parser.add_argument("--out", default="rapport.html")
-    parser.add_argument("--mode", choices=["morning", "evening"], default="morning")
+    parser.add_argument("--state", default=None, help="State file path (default: <config_dir>/last_run_state.json)")
+    parser.add_argument("--variants", default=None, help="Variants file path (default: <config_dir>/variants_latest.json)")
+    parser.add_argument("--dashboard", default=None, help="Dashboard HTML path (default: <config_dir>/index.html)")
+    parser.add_argument("--mode", choices=["morning", "midday", "evening"], default="morning")
     parser.add_argument("--date", default=None)
     parser.add_argument("--snapshot", default=None)
     parser.add_argument("--meta", default=None)
     parser.add_argument("--render-only", action="store_true")
+    parser.add_argument("--init-state", action="store_true", help="Write last_run_state.json even in --render-only mode")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
     cfg_path = Path(args.config)
+    base_dir = cfg_path.resolve().parent
     csv_path = Path(args.csv)
     out_path = Path(args.out)
+    state_path = Path(args.state) if args.state else (base_dir / "last_run_state.json")
+    variants_path = Path(args.variants) if args.variants else (base_dir / "variants_latest.json")
+    dashboard_path = Path(args.dashboard) if args.dashboard else (base_dir / "index.html")
 
     cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     rules = cfg.get("pricing_rules", {})
@@ -675,6 +785,8 @@ def main() -> int:
 
     snapshot = json.loads(Path(args.snapshot).read_text(encoding="utf-8")) if args.snapshot else {}
     meta = json.loads(Path(args.meta).read_text(encoding="utf-8")) if args.meta else {}
+    prev_state = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+
     if snapshot:
         for k in (
             "summary_bullets",
@@ -687,14 +799,13 @@ def main() -> int:
             if k not in meta and k in snapshot:
                 meta[k] = snapshot[k]
 
-    # Map existing rows
     by_date_comp: dict[tuple[str, str], dict[str, str]] = {
         (r["date"], r["component"]): r for r in rows
     }
     watching = [c for c in cfg["components"] if c.get("status", "watching") == "watching"]
     purchased = [c for c in cfg["components"] if c.get("status", "watching") != "watching"]
+    is_flash = args.mode in ("evening", "midday")
 
-    # Record morning state BEFORE updates (critical for evening alert filter)
     morning_exists_any = any(r["date"] == run_date for r in rows)
     morning_total: dict[str, float] = {}
     morning_was_buy: dict[str, bool] = {}
@@ -721,7 +832,6 @@ def main() -> int:
             sc = snap_comps.get(name)
             if not sc:
                 continue
-            # Support agent override_best or fetched best_offer
             best = sc.get("override_best") or sc.get("best_offer")
             if not best:
                 continue
@@ -758,14 +868,12 @@ def main() -> int:
                 csv_modified = True
                 row_updated = True
 
-            # Update market stats in components.json (NEVER touch target_price_eur when locked!)
             if row_updated or args.mode == "morning":
                 cur_low = comp.get("historical_low_eur")
                 if corroborated and (cur_low is None or new_total < float(cur_low) - 0.001):
                     comp["historical_low_eur"] = new_total
                     json_modified = True
 
-                # Rolling 30-day average if >= min_days distinct dates
                 cutoff_dt = datetime.strptime(run_date, "%Y-%m-%d") - timedelta(days=window_days)
                 comp_hist = [
                     float(r["total_eur"])
@@ -799,7 +907,6 @@ def main() -> int:
                         comp["target_price_eur"] = calc_target
                         json_modified = True
 
-    # Assemble render items from latest state for run_date
     items: list[dict[str, Any]] = []
     prev_dates = sorted({r["date"] for r in rows if r["date"] < run_date})
     prev_date = prev_dates[-1] if prev_dates else None
@@ -815,13 +922,21 @@ def main() -> int:
     meta_merch_cnt = meta.get("reliable_in_stock_counts", {})
     meta_short_notes = meta.get("short_notes", {})
     meta_crit_reasons = meta.get("critical_reasons", {})
-    prev_crit_set = set(meta.get("previous_critical_stock", []))
+
+    prev_crit_set = set(
+        meta.get("previous_critical_stock", prev_state.get("critical_stock_components", []))
+    )
+    prev_stock_units: dict[str, int] = dict(prev_state.get("stock_units", {}))
+
+    new_state_crit: list[str] = []
+    new_state_counts: dict[str, int] = {}
+    new_state_units: dict[str, int] = {}
+    new_state_prices: dict[str, float] = {}
 
     for comp in watching:
         name = comp["name"]
         row = by_date_comp.get((run_date, name))
         if not row:
-            # Fallback to latest available row before run_date
             prior_rows = [r for r in rows if r["component"] == name and r["date"] <= run_date]
             if not prior_rows:
                 continue
@@ -846,6 +961,7 @@ def main() -> int:
 
         sc = snap_comps.get(name, {})
         total = float(row["total_eur"])
+        new_state_prices[name] = total
         is_new_low = total <= float(comp.get("historical_low_eur") or total) + 0.001 and bool(
             (sc.get("best_offer") or {}).get("corroborated", True)
         )
@@ -853,25 +969,34 @@ def main() -> int:
             total, comp, rules, prev_total, rolling_max_7d, is_new_low
         )
 
-        # Critical stock evaluation
         merch_cnt = meta_merch_cnt.get(name, sc.get("reliable_in_stock_count"))
         stock_units = meta_stock_units.get(name, sc.get("stock_units"))
+        if merch_cnt is not None:
+            new_state_counts[name] = int(merch_cnt)
+        if stock_units is not None:
+            new_state_units[name] = int(stock_units)
+
         crit_reasons: list[str] = []
         if meta_crit_reasons.get(name):
             crit_reasons.append(meta_crit_reasons[name])
         if merch_cnt is not None and int(merch_cnt) <= crit_max_m:
             if f"{merch_cnt} marchand" not in " ".join(crit_reasons).lower():
-                crit_reasons.append(f"{merch_cnt} seul marchand fiable en stock" if int(merch_cnt) == 1 else "0 marchand fiable en stock")
+                crit_reasons.append(
+                    f"{merch_cnt} seul marchand fiable en stock"
+                    if int(merch_cnt) == 1
+                    else "0 marchand fiable en stock"
+                )
         if stock_units is not None and int(stock_units) <= crit_max_u:
             if f"{stock_units} " not in " ".join(crit_reasons):
                 crit_reasons.append(f"{stock_units} pièce(s) restante(s)")
         critical_stock = bool(crit_reasons)
+        if critical_stock:
+            new_state_crit.append(name)
 
-        # Evening alert check
         triggered_evening = False
         is_new_buy = False
         drop_vs_morning_pct = None
-        if args.mode == "evening":
+        if is_flash:
             m_total = morning_total.get(name)
             was_buy = morning_was_buy.get(name, False)
             if status == "ACHETER" and not was_buy:
@@ -880,8 +1005,17 @@ def main() -> int:
             if m_total is not None and total <= m_total * 0.95:
                 triggered_evening = True
                 drop_vs_morning_pct = round((total / m_total - 1.0) * 100.0, 1)
-            if not comp.get("optional", False) and critical_stock and name not in prev_crit_set:
-                triggered_evening = True
+            if not comp.get("optional", False) and critical_stock:
+                newly_critical = name not in prev_crit_set
+                prev_u = prev_stock_units.get(name)
+                units_dropped = (
+                    stock_units is not None
+                    and prev_u is not None
+                    and int(stock_units) < int(prev_u)
+                    and int(stock_units) <= crit_max_u
+                )
+                if newly_critical or units_dropped:
+                    triggered_evening = True
             if not morning_exists_any:
                 triggered_evening = True
             if triggered_evening:
@@ -895,6 +1029,8 @@ def main() -> int:
             else:
                 short_note = status_reason
 
+        active_odr = match_active_odr(cfg, name, row.get("variant", ""), run_date)
+
         items.append(
             {
                 "comp": comp,
@@ -907,6 +1043,7 @@ def main() -> int:
                 "reliable_in_stock_count": merch_cnt,
                 "stock_units": stock_units,
                 "short_note": short_note,
+                "active_odr": active_odr,
                 "triggered_evening": triggered_evening,
                 "is_new_buy": is_new_buy,
                 "drop_vs_morning_pct": drop_vs_morning_pct,
@@ -914,7 +1051,7 @@ def main() -> int:
         )
 
     bundle = meta.get("bundle_offer")
-    if args.mode == "evening" and bundle:
+    if is_flash and bundle:
         evening_triggered = True
 
     mandatory_items = [it for it in items if not it["comp"].get("optional", False)]
@@ -924,7 +1061,6 @@ def main() -> int:
     watch_count = sum(1 for it in items if it["status"] == "SURVEILLER")
     crit_count = sum(1 for it in mandatory_items if it["critical_stock"])
 
-    # Subject line
     rem_str = fmt_eur(total_remaining, 0)
     crit_tag = f" + {crit_count} STOCK CRITIQUE" if crit_count else ""
     if args.mode == "morning":
@@ -937,14 +1073,46 @@ def main() -> int:
         else:
             subject = f"[Veille PC - Matin] RAS (attente) - Reste {rem_str}"
     else:
+        prefix = "[Veille PC - Flash Midi]" if args.mode == "midday" else "[Veille PC - Flash Soir]"
         n_ev = sum(1 for it in items if it["triggered_evening"])
         if bundle:
-            subject = f"[Veille PC - Flash Soir] OFFRE GROUPÉE + {n_ev} alerte(s){crit_tag} - Reste {rem_str}"
+            subject = f"{prefix} OFFRE GROUPÉE + {n_ev} alerte(s){crit_tag} - Reste {rem_str}"
         else:
-            subject = f"[Veille PC - Flash Soir] {n_ev} nouvelle(s) alerte(s){crit_tag} - Reste {rem_str}"
+            subject = f"{prefix} {n_ev} nouvelle(s) alerte(s){crit_tag} - Reste {rem_str}"
 
     should_render = args.render_only or args.mode == "morning" or evening_triggered
     html_written = False
+    state_written = False
+    variants_written = False
+    dashboard_updated = False
+    files_modified: list[str] = []
+
+    new_state_obj = {
+        "date": run_date,
+        "mode": args.mode,
+        "updated_at_iso": datetime.now(PARIS_TZ).isoformat(),
+        "critical_stock_components": sorted(new_state_crit),
+        "reliable_in_stock_counts": new_state_counts,
+        "stock_units": new_state_units,
+        "best_prices_eur": new_state_prices,
+    }
+
+    if not args.dry_run and not args.render_only:
+        if csv_modified:
+            save_csv_rows(csv_path, rows)
+            files_modified.append(str(csv_path))
+        if json_modified:
+            cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+            files_modified.append(str(cfg_path))
+        if snapshot.get("variants_snapshot"):
+            variants_path.write_text(
+                json.dumps(snapshot["variants_snapshot"], indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            variants_written = True
+            files_modified.append(str(variants_path))
+
     if should_render:
         rendered = render_html(
             cfg=cfg,
@@ -959,17 +1127,38 @@ def main() -> int:
         if not args.dry_run:
             out_path.write_text(rendered, encoding="utf-8", newline="\n")
             html_written = True
+            files_modified.append(str(out_path))
 
-    files_modified: list[str] = []
-    if not args.dry_run and not args.render_only:
-        if csv_modified:
-            save_csv_rows(csv_path, rows)
-            files_modified.append(str(csv_path))
-        if json_modified:
-            cfg_path.write_text(json.dumps(cfg, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-            files_modified.append(str(cfg_path))
-    if html_written:
-        files_modified.append(str(out_path))
+    if not args.dry_run:
+        should_write_state = (
+            args.init_state
+            or not state_path.exists()
+            or (not args.render_only and (args.mode == "morning" or csv_modified or json_modified or evening_triggered))
+        )
+        if should_write_state:
+            state_path.write_text(
+                json.dumps(new_state_obj, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            state_written = True
+            files_modified.append(str(state_path))
+
+        if should_render or csv_modified or json_modified or variants_written:
+            variants_data = (
+                json.loads(variants_path.read_text(encoding="utf-8"))
+                if variants_path.exists()
+                else None
+            )
+            state_for_embed = (
+                new_state_obj
+                if state_written
+                else (json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else None)
+            )
+            csv_text = csv_path.read_text(encoding="utf-8") if csv_path.exists() else ""
+            if embed_dashboard_data(dashboard_path, cfg, csv_text, variants_data, state_for_embed, run_date):
+                dashboard_updated = True
+                files_modified.append(str(dashboard_path))
 
     summary = {
         "date": run_date,
@@ -981,11 +1170,14 @@ def main() -> int:
         "buy_count": buy_count,
         "watch_count": watch_count,
         "critical_stock_count": crit_count,
-        "alerte_soir": evening_triggered if args.mode == "evening" else None,
+        "alerte_soir": evening_triggered if is_flash else None,
         "email_subject": subject,
         "csv_modified": csv_modified,
         "json_modified": json_modified,
         "html_written": html_written,
+        "state_written": state_written,
+        "variants_written": variants_written,
+        "dashboard_updated": dashboard_updated,
         "files_modified": files_modified,
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))

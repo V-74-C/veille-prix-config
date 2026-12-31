@@ -49,6 +49,7 @@
     "default_shipping_eur": {
       "Alternate.fr": 9.9,
       "Infomax Paris": 11.9,
+      "Compumsa.eu": 6.45,
       "Amazon.fr": 0.0,
       "Top Achat": 6.95,
       "TopAchat": 6.95,
@@ -76,6 +77,7 @@
   "promo_pages": {
     "topachat": "https://www.topachat.com/bon-plan"
   },
+  "active_odr": [],
   "already_owned": [
     "SSD M.2 1 To actuel"
   ],
@@ -102,6 +104,7 @@
           "label": "CA-1Z1-00M4WN-00 (Jaune/Noir)",
           "ean": "4711475648562",
           "mpn": "CA-1Z1-00M4WN-00",
+          "keepa_asin": "B0DT4NN3R7",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/thermaltake-the-tower-600-yellow-4711475648562",
           "alternate": "https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795",
           "idealo": "https://www.idealo.fr/prix/206039534/thermaltake-the-tower-600-bumblebee.html"
@@ -129,8 +132,10 @@
           "label": "Boxed (boîte / sans ventirad)",
           "ean": "730143315289",
           "mpn": "100-100001084WOF",
+          "keepa_asin": "B0DKFMSMYK",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289",
           "alternate": "https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605",
+          "compumsa": "https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314",
           "idealo": "https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html"
         },
         {
@@ -168,14 +173,19 @@
           "label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
           "ean": "4711387781609",
           "mpn": "TUF GAMING B850-PLUS WIFI",
+          "keepa_asin": "B0DP5DQPRC",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609",
+          "alternate": "https://www.alternate.fr/ASUS/TUF-Gaming-B850-PLUS-WIFI-carte-m%C3%A8re-socket-AM5/html/product/100102597",
+          "compumsa": "https://www.compumsa.eu/item/90MB1J30-M0EAY0-Asus-TUF-Gaming-B850-Plus-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16484",
           "idealo": "https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html"
         },
         {
           "label": "MSI MAG B850 Tomahawk MAX WiFi (ATX)",
           "ean": "4711377290623",
           "mpn": "MAG B850 TOMAHAWK MAX WIFI",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623"
+          "keepa_asin": "B0DPKVF29H",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623",
+          "compumsa": "https://www.compumsa.eu/item/7E62-002R-MSI-MAG-B850-Tomahawk-Max-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16531"
         }
       ]
     },
@@ -191,6 +201,7 @@
         "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go",
         "PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan",
         "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF",
+        "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2",
         "Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC",
         "Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS"
       ],
@@ -209,44 +220,66 @@
           "label": "MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)",
           "ean": "4711377301589",
           "mpn": "912-V531-083",
+          "keepa_asin": "B0DV9GC9SR",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-4711377301589",
-          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html"
+          "alternate": "https://www.alternate.fr/MSI/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC-Carte-graphique/html/product/100111973",
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html",
+          "compumsa": "https://www.compumsa.eu/item/V531-092R-MSI-GeForce-RTX-5070-Ti-16GB-Ventus-3X-OC-Carte-graphique-Nvidia-16993"
         },
         {
           "label": "Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)",
           "ean": "4711387861516",
           "mpn": "PRIME-RTX5070TI-O16G",
+          "keepa_asin": "B0DVGVZZYY",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition-4711387861516",
-          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html"
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html",
+          "compumsa": "https://www.compumsa.eu/item/90YV0MF0-M0NA00-Asus-Prime-GeForce-RTX-5070-Ti-16GB-OC-PRIME-RTX5070TI-O16G-Carte-graphique-Nvidia-16980"
         },
         {
           "label": "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)",
           "ean": "4711387861455",
           "mpn": "TUF-RTX5070TI-O16G-GAMING",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455"
+          "keepa_asin": "B0DVH1Y9VN",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455",
+          "compumsa": "https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982"
         },
         {
           "label": "PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan",
           "ean": "751492794594",
           "mpn": "VCG5070T16TFXPB1-O",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594"
+          "keepa_asin": "B0DXL7GSYC",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594",
+          "alternate": "https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968",
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/35823-pny-geforce-rtx-5070-ti-oc-16-go.html",
+          "compumsa": "https://www.compumsa.eu/item/VCG5070T16TFXPB1-O-PNY-GeForce-RTX-5070-Ti-16GB-Overclocked-Triple-Fan-Carte-graphique-Nvidia-19682"
         },
         {
           "label": "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF",
           "ean": "4719331355579",
           "mpn": "GV-N507TWF3OC-16GD",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579"
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579",
+          "compumsa": "https://www.compumsa.eu/item/GV-N507TWF3OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-SFF-Carte-graphique-Nvidia-16990"
+        },
+        {
+          "label": "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2",
+          "ean": "4719331357023",
+          "mpn": "GV-N507TWF3OCV2-16GD",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g-4719331357023",
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/35553-gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g.html",
+          "compumsa": "https://www.compumsa.eu/item/GV-N507TWF3OCV2-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-V2-Carte-graphique-Nvidia-18424"
         },
         {
           "label": "Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC",
           "ean": "4719331355562",
           "mpn": "GV-N507TGAMING OC-16GD",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562"
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562",
+          "compumsa": "https://www.compumsa.eu/item/GV-N507TGAMING-OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-Gaming-OC-Carte-graphique-Nvidia-16989"
         },
         {
           "label": "Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS",
           "ean": "4710562245530",
           "mpn": "RTX5070TI PHOENIX-S GS 16GB",
+          "keepa_asin": "B0FGV38DW1",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530"
         }
       ]
@@ -281,25 +314,33 @@
           "mpn": "CMK32GX5M2B6000Z30",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293",
           "alternate": "https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485",
+          "compumsa": "https://www.compumsa.eu/item/CMK32GX5M2B6000Z30-Corsair-Vengeance-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-76-gris-14240",
           "idealo": "https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html"
         },
         {
           "label": "G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)",
           "ean": "4713294230454",
           "mpn": "F5-6000J3038F16GX2-TZ5N",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454"
+          "keepa_asin": "B0BFCV7JZ8",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454",
+          "alternate": "https://www.alternate.fr/G-Skill/32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1868804",
+          "compumsa": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326"
         },
         {
           "label": "Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)",
           "ean": "740617342994",
           "mpn": "KF560C30BBEK2-32",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994"
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994",
+          "compumsa": "https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197"
         },
         {
           "label": "G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)",
           "ean": "4713294230539",
           "mpn": "F5-6000J3038F16GX2-FX5",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539"
+          "keepa_asin": "B0BYWB3ZXF",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539",
+          "alternate": "https://www.alternate.fr/G-Skill/Flare-X5-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1906541",
+          "compumsa": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954"
         }
       ]
     },
@@ -325,8 +366,11 @@
           "label": "2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)",
           "ean": "5056547204130",
           "mpn": "RL-KN36E-B2",
+          "keepa_asin": "B0D9GWDTHZ",
+          "alternate_retired": true,
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130",
           "alternate": "https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060",
+          "compumsa": "https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212",
           "cybertek": "https://www.cybertek.fr/nzxt-kraken-elite-360-158031"
         }
       ]
@@ -357,13 +401,16 @@
           "ean": "8806094215038",
           "mpn": "MZ-V9P2T0BW",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038",
-          "infomax": "https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html"
+          "alternate": "https://www.alternate.fr/Samsung/990-PRO-2-To-SSD/html/product/1864243",
+          "infomax": "https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html",
+          "compumsa": "https://www.compumsa.eu/item/MZ-V9P2T0BW-Samsung-990-PRO-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-13409"
         },
         {
           "label": "WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)",
           "ean": "718037891408",
           "mpn": "WDS200T2X0E",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408"
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408",
+          "compumsa": "https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249"
         }
       ]
     },
@@ -395,13 +442,17 @@
           "mpn": "CP-9020270-EU",
           "keepa_asin": "B0D9C1DT62",
           "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445",
-          "alternate": "https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063"
+          "alternate": "https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063",
+          "compumsa": "https://www.compumsa.eu/item/CP-9020270-EU-Corsair-RM850x-(2024)-850W-Alimentation-modulaire-Cybenetics-Gold-ATX-3.1-12V-2x6-16341"
         },
         {
           "label": "Seasonic Focus GX-850 ATX 3.1 (Noir)",
           "ean": "4711173878438",
           "mpn": "SSR-850FX3",
-          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438"
+          "keepa_asin": "B0CSN7KNF6",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438",
+          "alternate": "https://www.alternate.fr/Seasonic/FOCUS-GX-850-V4-ATX3-1-alimentation-modulaire-850-watt/html/product/100076199",
+          "compumsa": "https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347"
         }
       ]
     }

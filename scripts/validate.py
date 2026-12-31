@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Blocking validator run before commit/push and Gmail delivery."""
+"""Blocking validator run before commit/push, CI, and Gmail delivery."""
 
 from __future__ import annotations
 
@@ -61,6 +61,22 @@ def validate_config(cfg_path: Path, errors: list[str]) -> dict | None:
             pur = comp.get("purchased")
             if not isinstance(pur, dict) or pur.get("price_eur") is None:
                 fail(errors, f"Component '{name}' has status='{status}' but missing purchased.price_eur")
+            elif pur.get("return_deadline") and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(pur["return_deadline"])):
+                fail(errors, f"Component '{name}' has invalid purchased.return_deadline '{pur['return_deadline']}'")
+
+    # Validate optional active_odr entries
+    for idx, odr in enumerate(cfg.get("active_odr", [])):
+        if not isinstance(odr, dict):
+            fail(errors, f"active_odr[{idx}] must be an object")
+            continue
+        if not odr.get("component") or odr.get("component") not in names:
+            fail(errors, f"active_odr[{idx}] references unknown component '{odr.get('component')}'")
+        try:
+            float(odr["amount_eur"])
+        except (KeyError, TypeError, ValueError):
+            fail(errors, f"active_odr[{idx}] missing or invalid numeric amount_eur")
+        if odr.get("valid_until") and not re.match(r"^\d{4}-\d{2}-\d{2}$", str(odr["valid_until"])):
+            fail(errors, f"active_odr[{idx}] invalid valid_until '{odr.get('valid_until')}'")
 
     return cfg
 
@@ -73,7 +89,6 @@ def validate_csv(csv_path: Path, cfg: dict, errors: list[str]) -> list[dict[str,
     if b"\r\n" in raw_bytes:
         fail(errors, f"{csv_path} contains CRLF line endings (LF required)")
 
-    text = raw_bytes.decode("utf-8")
     with csv_path.open("r", encoding="utf-8", newline="") as f:
         reader = csv.reader(f)
         try:
@@ -119,7 +134,6 @@ def validate_csv(csv_path: Path, cfg: dict, errors: list[str]) -> list[dict[str,
             if sub in merchant:
                 fail(errors, f"CSV line {idx}: excluded merchant '{r.get('merchant')}' matched '{sub}'")
 
-    _ = text
     return rows
 
 
@@ -179,14 +193,12 @@ def validate_html(html_path: Path, cfg: dict, rows: list[dict[str, str]], errors
             continue
         r = latest_by_comp.get(c["name"])
         if not r:
-            # Fallback to most recent row for that component
             prior = [x for x in rows if x["component"] == c["name"]]
             r = max(prior, key=lambda x: x["date"]) if prior else None
         if r:
             expected_sum += float(r["total_eur"])
     expected_int = round(expected_sum)
 
-    # Match KPI "Reste à acheter" value in rapport.html
     m_kpi = re.search(
         r"Reste à acheter</div>\s*<div[^>]*>\s*([0-9\s\xa0\u202f]+)(?:&nbsp;)?\s*€",
         content,
@@ -201,6 +213,42 @@ def validate_html(html_path: Path, cfg: dict, rows: list[dict[str, str]], errors
             errors,
             f"KPI 'Reste à acheter' mismatch in {html_path}: found {found_digits} €, expected {expected_int} € (sum={expected_sum:.2f} €)",
         )
+
+
+def validate_auxiliary_files(base_dir: Path, errors: list[str]) -> None:
+    for fname in ("last_run_state.json", "variants_latest.json"):
+        p = base_dir / fname
+        if p.exists():
+            try:
+                json.loads(p.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                fail(errors, f"Invalid JSON in {p}: {exc}")
+
+    dash = base_dir / "index.html"
+    if dash.exists():
+        content = dash.read_text(encoding="utf-8")
+        s_tag = "<!-- VEILLE_EMBED_START -->"
+        e_tag = "<!-- VEILLE_EMBED_END -->"
+        if s_tag not in content or e_tag not in content:
+            fail(errors, f"{dash} missing offline embed markers ({s_tag} / {e_tag})")
+        else:
+            m = re.search(
+                re.escape(s_tag) + r"(.*?)" + re.escape(e_tag),
+                content,
+                re.S,
+            )
+            block = m.group(1) if m else ""
+            mj = re.search(r"window\.__VEILLE_EMBED__\s*=\s*(.*);\s*</script>", block, re.S)
+            if not mj:
+                fail(errors, f"{dash} embed block missing window.__VEILLE_EMBED__ assignment")
+            else:
+                raw = mj.group(1).strip().replace("<\\/", "</")
+                try:
+                    val = json.loads(raw)
+                    if val is not None and (not isinstance(val, dict) or "components" not in val):
+                        fail(errors, f"{dash} embedded data must be null or object with 'components'")
+                except json.JSONDecodeError as exc:
+                    fail(errors, f"{dash} embedded JSON invalid: {exc}")
 
 
 def main() -> int:
@@ -223,6 +271,7 @@ def main() -> int:
         if args.check_targets_ref:
             validate_target_lock(cfg_path, cfg, args.check_targets_ref, errors)
         validate_html(html_path, cfg, rows, errors)
+        validate_auxiliary_files(cfg_path.resolve().parent, errors)
 
     if errors:
         print("VALIDATION FAILED:", file=sys.stderr)
@@ -232,7 +281,7 @@ def main() -> int:
 
     print(
         f"VALIDATION OK: {len(cfg['components'])} components, {len(rows)} CSV rows, "
-        f"HTML KPI & rules verified."
+        f"HTML KPI, auxiliary JSON/embed & rules verified."
     )
     return 0
 

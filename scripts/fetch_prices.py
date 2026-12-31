@@ -2,6 +2,8 @@
 """Fetch real-time Level 1 PC component prices, promo codes, and Dealabs RSS deals.
 
 Pure Python 3.12 stdlib using curl (Infomax Paris rejects default Python urllib UA).
+Supports Comparateur-Gamer, Alternate.fr, Infomax Paris, Compumsa.eu, TopAchat promos,
+Dealabs RSS, multi-variant snapshots, and tiered promo-code cart simulation.
 Respects anti-bot HTTP 403/503 responses gracefully without retries or bypasses.
 """
 
@@ -15,7 +17,6 @@ import json
 import re
 import statistics
 import subprocess
-import sys
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -60,16 +61,40 @@ def normalize_merchant(name: str) -> str:
 
 
 def parse_euro(raw: str | float | int | None) -> float | None:
+    """Parse EUR price supporting FR/EU thousands dots/spaces (2.067,90), US (1,570.90), and JSON floats (176.9)."""
     if raw is None:
         return None
     if isinstance(raw, (int, float)):
         return round(float(raw), 2)
     s = html_lib.unescape(str(raw))
     s = s.replace("\xa0", "").replace("\u202f", "").replace(" ", "")
-    m = re.search(r"(\d+(?:[.,]\d{1,2})?)", s)
+    m = re.search(r"(\d[\d.,]*)", s)
     if not m:
         return None
-    return round(float(m.group(1).replace(",", ".")), 2)
+    tok = m.group(1).rstrip(".,")
+    if not tok:
+        return None
+
+    has_dot = "." in tok
+    has_comma = "," in tok
+    if has_dot and has_comma:
+        if tok.rfind(",") > tok.rfind("."):
+            tok = tok.replace(".", "").replace(",", ".")
+        else:
+            tok = tok.replace(",", "")
+    elif has_comma:
+        if re.match(r"^\d{1,3}(?:,\d{3})+$", tok):
+            tok = tok.replace(",", "")
+        else:
+            tok = tok.replace(",", ".")
+    elif has_dot:
+        if re.match(r"^\d{1,3}(?:\.\d{3})+$", tok):
+            tok = tok.replace(".", "")
+
+    try:
+        return round(float(tok), 2)
+    except ValueError:
+        return None
 
 
 def strip_tags(raw: str) -> str:
@@ -163,11 +188,9 @@ def is_excluded_offer(
     ):
         return f"low_trustpilot:{trustpilot_score}"
 
-    # Component-specific guardrails
     comp_name = component.get("name", "").lower()
     notes = component.get("notes", "").lower()
     if "non-rgb" in comp_name or "non-rgb" in notes:
-        # Exclude RGB variants while allowing "non-RGB" mentions
         cleaned = re.sub(r"non[\s-]*rgb|sans[\s-]*rgb", "", offer_name.lower())
         if re.search(r"\brgb\b", cleaned):
             return "component_mismatch:rgb_excluded"
@@ -237,7 +260,7 @@ def parse_comparateur_gamer(
         elif re.search(r"\+\s*\d+(?:[.,]\d{1,2})?\s*€", ship_text):
             shipping_eur = parse_euro(ship_text) or 0.0
             total_eur = price_main
-            m_prod = re.search(r"dont\s+(\d[\d\s\xa0\u202f]*(?:[.,]\d{1,2})?)\s*€\s*produit", sub_low)
+            m_prod = re.search(r"dont\s+(\d[\d\s\xa0\u202f.]*(?:[.,]\d{1,2})?)\s*€\s*produit", sub_low)
             if m_prod:
                 price_eur = parse_euro(m_prod.group(1)) or round(total_eur - shipping_eur, 2)
             else:
@@ -264,6 +287,7 @@ def parse_comparateur_gamer(
             "corroborated": age_hours is not None and age_hours < 24.0,
             "sku_label": sku["label"],
             "ean": sku.get("ean"),
+            "keepa_asin": sku.get("keepa_asin"),
             "reference_only": bool(sku.get("reference_only", False)),
             "merchant": merchant,
             "trustpilot": trustpilot,
@@ -347,6 +371,15 @@ def parse_direct_jsonld(
 ) -> dict[str, Any]:
     products = extract_jsonld_products(page_html)
     if not products:
+        if source_name == "alternate.fr" and sku.get("alternate_retired"):
+            return {
+                "source": source_name,
+                "url": url,
+                "http_status": 200,
+                "retired_silent": True,
+                "reliable_offers": [],
+                "excluded_offers": [],
+            }
         return {
             "source": source_name,
             "url": url,
@@ -367,7 +400,6 @@ def parse_direct_jsonld(
     in_stock = "instock" in avail.lower()
     shipping_eur, ship_src = extract_shipping_from_offer(offers_obj, fallback_shipping)
 
-    # Guard against redirected/removed product pages (e.g., Alternate SKU mismatch)
     sku_mismatch = None
     expected_id = re.search(r"/product/(\d+)", url)
     if source_name == "alternate.fr" and expected_id and prod.get("sku"):
@@ -395,6 +427,7 @@ def parse_direct_jsonld(
         "corroborated": True,
         "sku_label": sku["label"],
         "ean": sku.get("ean"),
+        "keepa_asin": sku.get("keepa_asin"),
         "reference_only": bool(sku.get("reference_only", False)),
         "merchant": merchant_label,
         "trustpilot": None,
@@ -433,6 +466,91 @@ def parse_direct_jsonld(
     }
 
 
+def parse_compumsa(
+    url: str,
+    page_html: str,
+    sku: dict[str, Any],
+    component: dict[str, Any],
+    policy: dict[str, Any],
+    now: datetime,
+) -> dict[str, Any]:
+    """Parse Compumsa.eu product HTML (ASP.NET LabelPrice + stock-item)."""
+    m_price = re.search(
+        r'<span[^>]*id="ContentPlaceHolderMain_LabelPrice"[^>]*>([^<]+)<', page_html, re.I
+    )
+    price_eur = parse_euro(m_price.group(1)) if m_price else None
+    if price_eur is None:
+        return {
+            "source": "compumsa.eu",
+            "url": url,
+            "http_status": 200,
+            "error": "compumsa_price_not_found",
+            "reliable_offers": [],
+            "excluded_offers": [],
+        }
+
+    m_h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page_html, re.S | re.I)
+    prod_name = strip_tags(m_h1.group(1)) if m_h1 else sku["label"]
+
+    m_stock = re.search(r'class="stock-item"[^>]*>(.*?)</(?:div|p|td)>', page_html, re.S | re.I)
+    stock_raw = m_stock.group(1) if m_stock else ""
+    stock_txt = strip_tags(stock_raw)
+    low_raw = stock_raw.lower()
+    low_txt = stock_txt.lower()
+    has_bad = (
+        "text-danger" in low_raw
+        or any(w in low_txt for w in ("indisponible", "rupture", "épuisé", "epuise", "fin de vie"))
+    )
+    has_good = ("text-success" in low_raw or "text-warning" in low_raw) and not has_bad
+    in_stock = bool(has_good)
+
+    fallback = float(policy.get("default_shipping_eur", {}).get("Compumsa.eu", 6.45))
+    offer = {
+        "source": "compumsa.eu",
+        "source_timestamp": now.isoformat(),
+        "source_timestamp_label": f"direct HTTP 200 ({now.strftime('%d/%m %Hh%M')})",
+        "source_age_hours": 0.0,
+        "corroborated": True,
+        "sku_label": sku["label"],
+        "ean": sku.get("ean"),
+        "keepa_asin": sku.get("keepa_asin"),
+        "reference_only": bool(sku.get("reference_only", False)),
+        "merchant": "Compumsa.eu",
+        "trustpilot": None,
+        "offer_name": prod_name,
+        "in_stock": in_stock,
+        "stock_text": f"En stock ({stock_txt})" if (in_stock and stock_txt) else (stock_txt or "Indisponible"),
+        "price_eur": round(price_eur, 2),
+        "shipping_eur": round(fallback, 2),
+        "total_eur": round(price_eur + fallback, 2),
+        "shipping_source": "default_policy",
+        "url": url,
+        "outbound_url": url,
+    }
+
+    reliable: list[dict[str, Any]] = []
+    excluded: list[dict[str, Any]] = []
+    if not in_stock:
+        offer["exclude_reason"] = f"out_of_stock:{stock_txt or 'unknown'}"
+        excluded.append(offer)
+    else:
+        reason = is_excluded_offer("Compumsa.eu", prod_name, None, policy, component)
+        if reason:
+            offer["exclude_reason"] = reason
+            excluded.append(offer)
+        else:
+            reliable.append(offer)
+
+    return {
+        "source": "compumsa.eu",
+        "url": url,
+        "http_status": 200,
+        "timestamp_iso": now.isoformat(),
+        "reliable_offers": reliable,
+        "excluded_offers": excluded,
+    }
+
+
 def fetch_topachat_promos(url: str) -> dict[str, Any]:
     code, body, err = curl_get(url, timeout=15)
     if code != 200:
@@ -440,7 +558,6 @@ def fetch_topachat_promos(url: str) -> dict[str, Any]:
 
     text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", body, flags=re.S | re.I)
     text = strip_tags(text)
-    # Grab full snippets cleanly
     snippets = re.findall(
         r".{0,50}(?:code promo|avec le code)\s+[A-Z0-9_-]{3,20}.{0,110}",
         text,
@@ -479,7 +596,6 @@ def match_dealabs_component(title: str, comp: dict[str, Any]) -> bool:
         cleaned = re.sub(r"non[\s-]*rgb|sans[\s-]*rgb", "", t)
         if re.search(r"\brgb\b", cleaned):
             return False
-    # RAM requires DDR5 AND (6000 or cl30) to prevent DDR4/unrelated noise
     if comp.get("category", "").lower() == "mémoire ram":
         return "ddr5" in t and ("6000" in t or "cl30" in t or "cas 30" in t)
     return any(k in t for k in kws)
@@ -508,6 +624,7 @@ def fetch_dealabs_rss(
         results = list(pool.map(_get, feeds))
 
     cutoff = now - timedelta(hours=max_age_hours)
+    odr_pat = re.compile(r"\b(?:odr|remboursement|cashback|bundle|offert|jeu\s+offert)\b", re.I)
     for url, code, body, err in results:
         status_entry = {"url": url, "http_status": code, "matched": 0, "error": err}
         feed_statuses.append(status_entry)
@@ -537,7 +654,6 @@ def fetch_dealabs_rss(
 
             merchant_el = item.find("{http://www.pepper.com/rss/}merchant")
             if merchant_el is None:
-                # Fallback generic attribute search if namespace URI differs
                 for child in item:
                     if child.tag.endswith("merchant"):
                         merchant_el = child
@@ -562,6 +678,7 @@ def fetch_dealabs_rss(
                         "price_eur": parse_euro(price_raw),
                         "published_iso": pub_dt.isoformat() if pub_dt else None,
                         "age_hours": round((now - pub_dt).total_seconds() / 3600.0, 2) if pub_dt else None,
+                        "is_odr_or_bundle": bool(odr_pat.search(title)),
                         "components": matched_comps,
                         "url": link,
                         "feed": url,
@@ -616,6 +733,8 @@ def fetch_one_target(
         res = parse_direct_jsonld(
             "infomaxparis.com", "Infomax Paris", url, body, sku, comp, policy, now, fallback
         )
+    elif kind == "compumsa":
+        res = parse_compumsa(url, body, sku, comp, policy, now)
     elif kind == "cybertek":
         res = {
             "source": "cybertek.fr",
@@ -651,11 +770,72 @@ def dedupe_freshness_wins(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return list(best.values())
 
 
+def build_variants_summary(
+    primary_offers: list[dict[str, Any]], comp: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Compute best reliable offer per tracked SKU variant for side-by-side comparison."""
+    sku_meta = {s["label"]: s for s in comp.get("tracked_skus", [])}
+    by_sku: dict[str, list[dict[str, Any]]] = {}
+    for off in primary_offers:
+        by_sku.setdefault(off["sku_label"], []).append(off)
+
+    rows: list[dict[str, Any]] = []
+    for label, offs in by_sku.items():
+        offs_sorted = sorted(offs, key=lambda o: o["total_eur"])
+        best = offs_sorted[0]
+        merchants = sorted({o["merchant"] for o in offs_sorted})
+        meta = sku_meta.get(label, {})
+        rows.append(
+            {
+                "sku_label": label,
+                "ean": meta.get("ean") or best.get("ean"),
+                "keepa_asin": meta.get("keepa_asin") or best.get("keepa_asin"),
+                "best_total_eur": best["total_eur"],
+                "price_eur": best["price_eur"],
+                "shipping_eur": best["shipping_eur"],
+                "merchant": best["merchant"],
+                "source": best["source"],
+                "url": best["url"],
+                "in_stock_merchants_count": len(merchants),
+            }
+        )
+    rows.sort(key=lambda r: r["best_total_eur"])
+    cheapest = rows[0]["best_total_eur"] if rows else 0.0
+    for r in rows:
+        r["delta_vs_cheapest_eur"] = round(r["best_total_eur"] - cheapest, 2)
+    return rows
+
+
+def parse_promo_rules(raw_rules: list[str] | None) -> dict[str, list[tuple[float, float]]]:
+    """Parse repeatable --promo-rule 'Merchant:min1:pct1,min2:pct2' strings."""
+    parsed: dict[str, list[tuple[float, float]]] = {}
+    for raw in raw_rules or []:
+        if ":" not in raw:
+            continue
+        merchant_raw, tiers_str = raw.split(":", 1)
+        merchant = normalize_merchant(merchant_raw)
+        tiers: list[tuple[float, float]] = []
+        for chunk in tiers_str.split(","):
+            parts = chunk.strip().split(":")
+            if len(parts) != 2:
+                continue
+            try:
+                tiers.append((float(parts[0]), float(parts[1])))
+            except ValueError:
+                continue
+        if tiers:
+            tiers.sort(key=lambda x: x[0])
+            parsed[merchant.lower()] = tiers
+    return parsed
+
+
 def compute_cart_scenarios(
     components_data: dict[str, dict[str, Any]],
     mandatory_names: list[str],
+    promo_rules: dict[str, list[tuple[float, float]]] | None = None,
 ) -> list[dict[str, Any]]:
     """Compare combining >= 2 mandatory components at a single merchant vs best individual totals."""
+    promo_rules = promo_rules or {}
     by_merchant: dict[str, dict[str, dict[str, Any]]] = {}
     best_individual: dict[str, dict[str, Any]] = {}
 
@@ -682,6 +862,17 @@ def compute_cart_scenarios(
         ind_total = round(sum(best_individual[n]["total_eur"] for n in names), 2)
         diff = round(cart_total - ind_total, 2)
         diff_pct = round((diff / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
+
+        tiers = promo_rules.get(merchant.lower(), [])
+        promo_pct = 0.0
+        for min_eur, pct in tiers:
+            if sum_products >= min_eur:
+                promo_pct = pct
+        promo_discount = round(sum_products * (promo_pct / 100.0), 2) if promo_pct > 0 else 0.0
+        net_cart_total = round(cart_total - promo_discount, 2)
+        net_delta = round(net_cart_total - ind_total, 2)
+        net_delta_pct = round((net_delta / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
+
         scenarios.append(
             {
                 "merchant": merchant,
@@ -693,11 +884,16 @@ def compute_cart_scenarios(
                 "best_individual_total_eur": ind_total,
                 "delta_eur": diff,
                 "delta_pct": diff_pct,
-                "is_cheaper": diff < 0,
+                "promo_pct": promo_pct,
+                "promo_discount_eur": promo_discount,
+                "net_cart_total_eur": net_cart_total,
+                "net_delta_eur": net_delta,
+                "net_delta_pct": net_delta_pct,
+                "is_cheaper": net_delta < 0,
             }
         )
 
-    scenarios.sort(key=lambda s: (s["delta_eur"], -s["item_count"]))
+    scenarios.sort(key=lambda s: (s["net_delta_eur"], -s["item_count"]))
     return scenarios[:8]
 
 
@@ -708,6 +904,12 @@ def main() -> int:
     parser.add_argument("--out", required=True)
     parser.add_argument("--include-dealabs", action="store_true")
     parser.add_argument("--include-promos", action="store_true")
+    parser.add_argument(
+        "--promo-rule",
+        action="append",
+        default=[],
+        help="Optional tiered promo simulation e.g. 'TopAchat:0:5,500:6,1000:7'",
+    )
     parser.add_argument("--max-workers", type=int, default=8)
     args = parser.parse_args()
 
@@ -716,12 +918,13 @@ def main() -> int:
     policy = cfg.get("merchants_policy", {})
     rules = cfg.get("pricing_rules", {})
     crit_max_merchants = int(rules.get("critical_stock_max_merchants", 1))
+    promo_rules = parse_promo_rules(args.promo_rule)
 
     tasks: list[dict[str, Any]] = []
     watching_components = [c for c in cfg["components"] if c.get("status", "watching") == "watching"]
     for comp in watching_components:
         for sku in comp.get("tracked_skus", []):
-            for kind in ("comparateur_gamer", "alternate", "infomax", "cybertek"):
+            for kind in ("comparateur_gamer", "alternate", "infomax", "compumsa", "cybertek"):
                 u = sku.get(kind)
                 if u:
                     tasks.append({"component": comp, "sku": sku, "kind": kind, "url": u})
@@ -732,8 +935,13 @@ def main() -> int:
         for fut in concurrent.futures.as_completed(futs):
             raw_results.append(fut.result())
 
-    # Organize per component
     comp_map: dict[str, dict[str, Any]] = {}
+    variants_snapshot: dict[str, Any] = {
+        "date": now.strftime("%Y-%m-%d"),
+        "fetched_at_iso": now.isoformat(),
+        "components": {},
+    }
+
     for comp in watching_components:
         name = comp["name"]
         comp_results = [r for r in raw_results if r["component"] == name]
@@ -753,6 +961,7 @@ def main() -> int:
                     "timestamp_iso": r.get("timestamp_iso"),
                     "age_hours": r.get("age_hours"),
                     "skipped_antibot": r.get("skipped_antibot", False),
+                    "retired_silent": r.get("retired_silent", False),
                     "error": r.get("error"),
                     "reliable_count": len(r.get("reliable_offers", [])),
                     "excluded_count": len(r.get("excluded_offers", [])),
@@ -767,6 +976,14 @@ def main() -> int:
         top3 = [o["total_eur"] for o in primary[:3]]
         median_top3 = round(statistics.median(top3), 2) if top3 else None
         best_offer = primary[0] if primary else None
+        v_summary = build_variants_summary(primary, comp)
+
+        variants_snapshot["components"][name] = {
+            "category": comp["category"],
+            "optional": bool(comp.get("optional", False)),
+            "target_price_eur": comp.get("target_price_eur"),
+            "variants": v_summary,
+        }
 
         comp_map[name] = {
             "category": comp["category"],
@@ -775,6 +992,7 @@ def main() -> int:
             "target_price_eur": comp.get("target_price_eur"),
             "best_offer": best_offer,
             "second_offer": primary[1] if len(primary) >= 2 else None,
+            "variants_summary": v_summary,
             "offers_primary": primary,
             "offers_reference": reference,
             "reliable_merchants": unique_merchants,
@@ -786,7 +1004,7 @@ def main() -> int:
         }
 
     mandatory_names = [c["name"] for c in watching_components if not c.get("optional", False)]
-    cart_scenarios = compute_cart_scenarios(comp_map, mandatory_names)
+    cart_scenarios = compute_cart_scenarios(comp_map, mandatory_names, promo_rules=promo_rules)
 
     promos = None
     if args.include_promos:
@@ -806,6 +1024,7 @@ def main() -> int:
         "date": now.strftime("%Y-%m-%d"),
         "mode": args.mode,
         "components": comp_map,
+        "variants_snapshot": variants_snapshot,
         "cart_scenarios": cart_scenarios,
         "promos": promos,
         "dealabs": dealabs,
@@ -815,7 +1034,6 @@ def main() -> int:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    # Concise human-readable stdout summary
     print(f"=== Veille Live Fetch ({args.mode}) @ {now.strftime('%Y-%m-%d %H:%M:%S %Z')} ===")
     for name in [c["name"] for c in watching_components]:
         info = comp_map[name]
@@ -839,9 +1057,10 @@ def main() -> int:
         cheaper = [s for s in cart_scenarios if s["is_cheaper"]]
         print(f"=== Paniers multi-pièces même marchand ({len(cart_scenarios)} scénario(s), {len(cheaper)} gagnant(s)) ===")
         for sc in cart_scenarios[:5]:
+            promo_txt = f" [promo -{sc['promo_pct']:.0f}% => {sc['net_cart_total_eur']:.2f} €, Δ {sc['net_delta_eur']:+.2f} €]" if sc["promo_pct"] > 0 else ""
             print(
                 f"  * {sc['merchant']} ({sc['item_count']} pièces): {sc['cart_total_eur']:.2f} € "
-                f"vs {sc['best_individual_total_eur']:.2f} € (Δ {sc['delta_eur']:+.2f} €, {sc['delta_pct']:+.2f}%)"
+                f"vs {sc['best_individual_total_eur']:.2f} € (Δ {sc['delta_eur']:+.2f} €, {sc['delta_pct']:+.2f}%){promo_txt}"
             )
     if promos:
         print(f"=== TopAchat /bon-plan (HTTP {promos['http_status']}): {promos.get('codes_found', 0)} code(s) ===")
@@ -850,7 +1069,8 @@ def main() -> int:
     if dealabs:
         print(f"=== Dealabs RSS (< {dealabs['max_age_hours']}h): {len(dealabs['matches'])} match(es) ===")
         for m in dealabs["matches"][:8]:
-            print(f"  * [{','.join(m['components'])}] {m['title']} — {m['merchant']} {m['price_raw']}")
+            odr_tag = " [ODR/BUNDLE]" if m.get("is_odr_or_bundle") else ""
+            print(f"  * [{','.join(m['components'])}]{odr_tag} {m['title']} — {m['merchant']} {m['price_raw']}")
 
     print(f"JSON écrit: {out_path}")
     return 0

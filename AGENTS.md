@@ -16,17 +16,22 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Enchaî
    `--promo-rule "TopAchat:0:5,500:6,1000:7"`.
 3. **Complément intelligent (Niveau 2 / EU / anomalies)** :
    - Vérifier les écarts majeurs, les deals Dealabs pertinents (y compris `[ODR/BUNDLE]`) et `idealo.fr` via `google:browse` uniquement si la mention `Données datant du JJ/MM/AAAA HH:MM` respecte la fraîcheur.
-   - Enrichir si besoin `--meta /tmp/veille_meta.json` (`override_best`, `stock_units`, `short_notes`, `summary_bullets`, `bundle_offer`, `sources_footer`, `promo_footer`, `excluded_footer`).
+   - Contrôler `parser_health` dans le JSON de collecte (`error_count >= 2` affiche automatiquement un bandeau d'alerte discret dans `rapport.html`).
+   - Enrichir si besoin `--meta /tmp/veille_meta.json` (`override_best`, `stock_units`, `stock_tiers`, `stock_texts`, `short_notes`, `summary_bullets`, `bundle_offer`, `sources_footer`, `promo_footer`, `excluded_footer`, `parser_health`).
 4. **Mise à jour CSV/JSON/état/variantes + rendu HTML + embed hors-ligne** :
    ```bash
    python3 scripts/update_and_render.py --config components.json --csv price_history.csv --out rapport.html --mode morning|midday|evening --snapshot /tmp/veille_live.json --meta /tmp/veille_meta.json
    ```
    - Met automatiquement à jour [`last_run_state.json`](last_run_state.json) (évite les faux positifs `STOCK CRITIQUE` répétés le midi/soir), [`variants_latest.json`](variants_latest.json) et les données hors-ligne embarquées dans [`index.html`](index.html).
+   - Détecte automatiquement un changement de référence la moins chère (`⇄ autre réf.` vs J-1) et expose une notification push optionnelle (`--notify-push`, `VEILLE_NTFY_URL` ou `VEILLE_WEBHOOK_URL`) sur alerte `ACHETER` ou bundle.
 5. **Validation bloquante avant commit / Gmail** :
    ```bash
    python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html --check-targets-ref HEAD
    ```
-6. Commit & push sur `main` uniquement si des fichiers ont été modifiés (pas de commit vide).
+6. **Commit & push explicites** sur `main` uniquement si `files_modified` est non vide (pas de commit vide) :
+   ```bash
+   git add price_history.csv components.json rapport.html index.html last_run_state.json variants_latest.json
+   ```
 7. Envoi Gmail :
    - **Matin (09h15)** : toujours envoyer `rapport.html` en corps HTML.
    - **Flash Midi Soldes (13h15, 6–13 janv.) & Flash Soir (18h30)** : envoyer `rapport.html` uniquement si la sortie JSON indique `"alerte_soir": true`.
@@ -38,7 +43,7 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Enchaî
    - Pages produit directes `HTTP 200 OK` :
      - `alternate.fr` (JSON-LD, `9,90 €` port FR par défaut ; flag `alternate_retired: true` pour surveiller sans erreur un éventuel retour en stock du Kraken non-RGB).
      - `infomaxparis.com` (JSON-LD, `11,90 €` port FR réel ; toujours utiliser `curl -sSL -A "Mozilla/5.0"` — `urllib` Python reçoit `403`).
-     - `compumsa.eu` (HTML ASP.NET, `6,45 €` port FR par défaut).
+     - `compumsa.eu` (HTML ASP.NET, `6,45 €` port FR par défaut ; distingue `stock_tier`: `"immediate"` / `text-success` vs `"supplier"` / `text-warning` avec délai fournisseur vs `"out_of_stock"`).
      - `topachat.com/bon-plan` (codes promo panier et remises paliers).
    - Flux RSS **Dealabs** configurés dans `components.json` (`dealabs_rss_feeds`), avec tag `[ODR/BUNDLE]`.
    - Domaines autorisés pouvant renvoyer `HTTP 403` en `curl` (anti-bot — **ne jamais contourner**) : `cybertek.fr`, `proshop.fr`, `caseking.de`, `corsair.com/fr/fr`, `amazon.*` direct.
@@ -77,8 +82,8 @@ Lorsque `pricing_rules.auto_update_targets` vaut `false` dans `components.json` 
   python3 scripts/mark_purchased.py "Corsair RM850x" --status ordered --price 119.90 --merchant Amazon.fr
   ```
   (Calcule automatiquement la date limite de rétractation : `30j` Amazon/Alternate, `14j` sinon ; affiche le compte à rebours `J-X` et le rappel `noyau_14j` dans `rapport.html` et `index.html`, puis relance rendu + validation.)
-- [`index.html`](index.html) intègre un mode hors-ligne embarqué (`window.__VEILLE_EMBED__`) fonctionnant par simple double-clic (`file://`) sans serveur ni dépôt public, avec courbes Chart.js, liens Keepa/AMZ.de et comparatif des variantes ([`variants_latest.json`](variants_latest.json)).
-- Tests unitaires & CI (`.github/workflows/ci.yml`) : `python3 -m unittest discover -s scripts -p "test_*.py" -v`, `scripts/validate.py`, et vérification syntaxe JS `node --check`.
+- [`index.html`](index.html) intègre un mode hors-ligne embarqué (`window.__VEILLE_EMBED__`) fonctionnant par simple double-clic (`file://`) sans serveur ni dépôt public, avec courbes Chart.js enrichies (infobulles marchand/variante/écart cible), liens Keepa/AMZ.de, badge `⇄ autre réf.` et comparatif des variantes avec pastilles `Stock`/`Fourn.` ([`variants_latest.json`](variants_latest.json)).
+- Tests unitaires & CI (`.github/workflows/ci.yml`) : `python3 -m unittest discover -s scripts -p "test_*.py" -v`, `scripts/validate.py`, et vérification syntaxe JS `node --check`. [`.gitignore`](.gitignore) ignore `__pycache__/` et les temporaires.
 
 ## 6. Récapitulatif des références suivies (miroir de `components.json`)
 

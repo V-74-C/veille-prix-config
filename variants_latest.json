@@ -1,6 +1,6 @@
 {
   "date": "2026-12-31",
-  "fetched_at_iso": "2026-12-31T15:26:58.570477+01:00",
+  "fetched_at_iso": "2026-12-31T15:42:23.970332+01:00",
   "components": {
     "Thermaltake The Tower 600 - Bumblebee": {
       "category": "Boîtier",
@@ -17,6 +17,8 @@
           "merchant": "Alternate.fr",
           "source": "alternate.fr",
           "url": "https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 1,
           "delta_vs_cheapest_eur": 0.0
         }
@@ -37,6 +39,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 3 à 6 jours",
           "in_stock_merchants_count": 9,
           "delta_vs_cheapest_eur": 0.0
         }
@@ -57,6 +61,8 @@
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 8,
           "delta_vs_cheapest_eur": 0.0
         },
@@ -70,6 +76,8 @@
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 122.27
         }
@@ -90,6 +98,8 @@
           "merchant": "Alternate.fr",
           "source": "alternate.fr",
           "url": "https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 5,
           "delta_vs_cheapest_eur": 0.0
         },
@@ -103,6 +113,8 @@
           "merchant": "Infomax Paris",
           "source": "infomaxparis.com",
           "url": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 9,
           "delta_vs_cheapest_eur": 31.0
         },
@@ -116,6 +128,8 @@
           "merchant": "Grosbill",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 110.09
         },
@@ -129,6 +143,8 @@
           "merchant": "Infomax Paris",
           "source": "infomaxparis.com",
           "url": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 117.9
         },
@@ -142,6 +158,8 @@
           "merchant": "TopAchat",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 2,
           "delta_vs_cheapest_eur": 186.04
         },
@@ -155,6 +173,8 @@
           "merchant": "TopAchat",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 217.04
         },
@@ -168,6 +188,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 3 à 4 jours",
           "in_stock_merchants_count": 1,
           "delta_vs_cheapest_eur": 534.45
         }
@@ -188,6 +210,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197",
+          "stock_tier": "immediate",
+          "stock_text": "en stock",
           "in_stock_merchants_count": 6,
           "delta_vs_cheapest_eur": 0.0
         },
@@ -201,6 +225,8 @@
           "merchant": "PCcomponentes",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 5,
           "delta_vs_cheapest_eur": 46.54
         },
@@ -214,6 +240,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 4 jours",
           "in_stock_merchants_count": 6,
           "delta_vs_cheapest_eur": 85.0
         },
@@ -227,6 +255,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 3 jours",
           "in_stock_merchants_count": 2,
           "delta_vs_cheapest_eur": 105.0
         }
@@ -247,6 +277,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 6 jours",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 0.0
         }
@@ -267,6 +299,8 @@
           "merchant": "Infomax Paris",
           "source": "infomaxparis.com",
           "url": "https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 8,
           "delta_vs_cheapest_eur": 0.0
         },
@@ -280,6 +314,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 4 jours",
           "in_stock_merchants_count": 2,
           "delta_vs_cheapest_eur": 66.45
         }
@@ -300,6 +336,8 @@
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
           "url": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445",
+          "stock_tier": "immediate",
+          "stock_text": "En stock",
           "in_stock_merchants_count": 11,
           "delta_vs_cheapest_eur": 0.0
         },
@@ -313,6 +351,8 @@
           "merchant": "Compumsa.eu",
           "source": "compumsa.eu",
           "url": "https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 3 jours",
           "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 36.86
         }

@@ -9,8 +9,11 @@ import argparse
 import csv
 import html as html_lib
 import json
+import os
 import re
 import statistics
+import sys
+import urllib.request
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -286,6 +289,12 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
             'background-color:#fee2e2;color:#991b1b;font-size:10px;font-weight:700;'
             'letter-spacing:0.3px;text-transform:uppercase;white-space:nowrap;">STOCK CRITIQUE</span>'
         )
+    if item.get("variant_changed"):
+        badges_html += (
+            ' <span style="display:inline-block;margin-top:3px;padding:2px 6px;border-radius:12px;'
+            'background-color:#eef2ff;color:#3730a3;font-size:10px;font-weight:700;'
+            'white-space:nowrap;">⇄ autre réf.</span>'
+        )
 
     short_note = item.get("short_note") or item["status_reason"]
     if critical and crit_reason and crit_reason.lower() not in short_note.lower():
@@ -298,6 +307,14 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
         cnt = item["reliable_in_stock_count"]
         stock_label = f"{cnt} marchand{'s' if cnt > 1 else ''}"
 
+    supplier_pill = ""
+    if item.get("stock_tier") == "supplier":
+        sup_txt = item.get("stock_text") or "Fourn. délai"
+        supplier_pill = (
+            f' <span style="display:inline-block;margin-left:3px;padding:1px 5px;border-radius:4px;'
+            f'background-color:#fef3c7;color:#92400e;font-size:9px;font-weight:700;">{esc(sup_txt)}</span>'
+        )
+
     url = row.get("url", "#")
     btn_label = link_button_label(url)
     btn_bg = "#166534" if status == "ACHETER" else ("#0f172a" if btn_label == "Voir l'offre" else "#334155")
@@ -306,7 +323,7 @@ def build_row_html(item: dict[str, Any], alt_bg: bool) -> str:
                     <td style="padding:11px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top;width:29%;">
                       <div style="font-size:13px;font-weight:700;color:#0f172a;line-height:1.3;">{esc(display_component_title(comp))}</div>
                       <div style="font-size:11px;color:#64748b;margin-top:2px;line-height:1.3;">{esc(row.get("variant", ""))}</div>
-                      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">{esc(row.get("merchant", ""))} · {esc(stock_label)}</div>
+                      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">{esc(row.get("merchant", ""))} · {esc(stock_label)}{supplier_pill}</div>
                       <div>{group_pill}</div>
                     </td>
                     <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:16%;">
@@ -646,6 +663,26 @@ def render_html(
     excluded_footer = meta.get("excluded_footer") or "Occasions, reconditionnés, hors stock, marketplaces et vendeurs < 3,5/5 (getgoods.com, Pearl.fr, AliExpress, Kaufland, JoyBuy) exclus."
     already_owned = ", ".join(cfg.get("already_owned", [])) or "aucun"
 
+    parser_health_html = ""
+    ph = meta.get("parser_health")
+    if isinstance(ph, dict) and int(ph.get("error_count", 0)) >= 2:
+        ph_errs = ph.get("errors") or []
+        ph_lines = "<br>".join(
+            f"• {esc(e.get('source', ''))} — {esc(e.get('component', ''))} ({esc(e.get('sku_label', ''))}) : HTTP {esc(e.get('http_status', '?'))} {esc(e.get('error', ''))}"
+            for e in ph_errs[:5]
+        )
+        parser_health_html = f"""          <tr>
+            <td style="padding:0 24px 16px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fffbeb;border:1px solid #fcd34d;border-radius:10px;">
+                <tr>
+                  <td style="padding:11px 14px;font-size:11px;color:#92400e;line-height:1.5;">
+                    <strong>⚠ Santé parsers :</strong> {int(ph.get('error_count', 0))} fiche(s) en erreur (hors anti-bot 403) — vérifier les sélecteurs HTML.<br>{ph_lines}
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>"""
+
     return f"""<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -727,6 +764,7 @@ def render_html(
 
 {optional_block_html}
 {purchased_block_html}
+{parser_health_html}
 
           <!-- PIED DE PAGE -->
           <tr>
@@ -750,6 +788,56 @@ def render_html(
 """
 
 
+def build_push_message(
+    mode: str,
+    buy_items: list[dict[str, Any]],
+    bundle: dict[str, Any] | None,
+    total_remaining: float,
+) -> str:
+    prefix = "Veille PC Matin" if mode == "morning" else ("Veille PC Flash Midi" if mode == "midday" else "Veille PC Flash Soir")
+    parts: list[str] = []
+    if bundle:
+        parts.append(f"BUNDLE : {bundle.get('description', 'Offre groupée exceptionnelle')}")
+    for it in buy_items:
+        row = it["row"]
+        comp = it["comp"]
+        parts.append(
+            f"ACHETER {comp['name']} : {fmt_eur(float(row['total_eur']))} chez {row['merchant']} (cible {fmt_eur(float(comp['target_price_eur']), 0)})"
+        )
+    parts.append(f"Reste obligatoire : {fmt_eur(total_remaining, 0)}")
+    return f"[{prefix}] " + " | ".join(parts)
+
+
+def send_push_notification(message: str) -> tuple[bool, str]:
+    """Opt-in push delivery via VEILLE_NTFY_URL or VEILLE_WEBHOOK_URL (Discord/Slack compatible)."""
+    ntfy_url = os.environ.get("VEILLE_NTFY_URL", "").strip()
+    webhook_url = os.environ.get("VEILLE_WEBHOOK_URL", "").strip()
+    try:
+        if ntfy_url:
+            req = urllib.request.Request(
+                ntfy_url,
+                data=message.encode("utf-8"),
+                headers={"Title": "Veille Prix PC", "Priority": "high"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return (200 <= resp.status < 300), f"ntfy HTTP {resp.status}"
+        if webhook_url:
+            body = json.dumps({"content": message}).encode("utf-8")
+            req = urllib.request.Request(
+                webhook_url,
+                data=body,
+                headers={"Content-Type": "application/json", "User-Agent": "veille-prix-config"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                return (200 <= resp.status < 300), f"webhook HTTP {resp.status}"
+    except Exception as exc:
+        print(f"WARNING: push notification failed: {exc}", file=sys.stderr)
+        return False, str(exc)
+    return False, "no_channel_configured"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Update CSV/JSON/state/variants with target lock and render rapport.html.")
     parser.add_argument("--config", default="components.json")
@@ -764,6 +852,7 @@ def main() -> int:
     parser.add_argument("--meta", default=None)
     parser.add_argument("--render-only", action="store_true")
     parser.add_argument("--init-state", action="store_true", help="Write last_run_state.json even in --render-only mode")
+    parser.add_argument("--notify-push", action="store_true", help="Send push alert if ACHETER/bundle and VEILLE_NTFY_URL or VEILLE_WEBHOOK_URL is set")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -795,6 +884,7 @@ def main() -> int:
             "excluded_footer",
             "bundle_offer",
             "cart_scenarios",
+            "parser_health",
         ):
             if k not in meta and k in snapshot:
                 meta[k] = snapshot[k]
@@ -1030,6 +1120,12 @@ def main() -> int:
                 short_note = status_reason
 
         active_odr = match_active_odr(cfg, name, row.get("variant", ""), run_date)
+        best_snap = sc.get("override_best") or sc.get("best_offer") or {}
+        stock_tier = meta.get("stock_tiers", {}).get(name, best_snap.get("stock_tier"))
+        stock_text = meta.get("stock_texts", {}).get(name, best_snap.get("stock_text"))
+        prev_var = (prev_row.get("variant") or "").strip().lower() if prev_row else ""
+        curr_var = (row.get("variant") or "").strip().lower()
+        variant_changed = bool(prev_row and prev_var and curr_var and prev_var != curr_var)
 
         items.append(
             {
@@ -1042,6 +1138,9 @@ def main() -> int:
                 "critical_reason": " · ".join(crit_reasons),
                 "reliable_in_stock_count": merch_cnt,
                 "stock_units": stock_units,
+                "stock_tier": stock_tier,
+                "stock_text": stock_text,
+                "variant_changed": variant_changed,
                 "short_note": short_note,
                 "active_odr": active_odr,
                 "triggered_evening": triggered_evening,
@@ -1160,6 +1259,18 @@ def main() -> int:
                 dashboard_updated = True
                 files_modified.append(str(dashboard_path))
 
+    push_sent = False
+    push_detail = None
+    buy_items_all = [it for it in items if it["status"] == "ACHETER"]
+    if (
+        not args.dry_run
+        and not args.render_only
+        and (buy_items_all or bundle)
+        and (args.notify_push or os.environ.get("VEILLE_NTFY_URL") or os.environ.get("VEILLE_WEBHOOK_URL"))
+    ):
+        push_msg = build_push_message(args.mode, buy_items_all, bundle, total_remaining)
+        push_sent, push_detail = send_push_notification(push_msg)
+
     summary = {
         "date": run_date,
         "mode": args.mode,
@@ -1178,6 +1289,8 @@ def main() -> int:
         "state_written": state_written,
         "variants_written": variants_written,
         "dashboard_updated": dashboard_updated,
+        "push_sent": push_sent,
+        "push_detail": push_detail,
         "files_modified": files_modified,
     }
     print(json.dumps(summary, indent=2, ensure_ascii=False))

@@ -162,6 +162,11 @@ class TestVeillePipeline(unittest.TestCase):
         <span id="ContentPlaceHolderMain_LabelPrice" class="prix-item">1.200,00 €&nbsp;TTC</span>
         <div class="stock-item"><span class="text-danger">Indisponible</span></div>
         """
+        html_imm = """
+        <h1>Kingston Fury Beast DDR5</h1>
+        <span id="ContentPlaceHolderMain_LabelPrice" class="prix-item">649,90 €&nbsp;TTC</span>
+        <div class="stock-item"><strong><span class="text-success">En stock</span></strong></div>
+        """
         comp = {"name": "RTX 5070 Ti 16 Go (Noire)", "notes": ""}
         sku = {"label": "Asus TUF", "ean": "4711387861455"}
         r_ok = fetch_prices.parse_compumsa("https://www.compumsa.eu/item/1", html_ok, sku, comp, sample_policy(), now)
@@ -170,10 +175,19 @@ class TestVeillePipeline(unittest.TestCase):
         self.assertEqual(off["price_eur"], 2067.90)
         self.assertEqual(off["shipping_eur"], 6.45)
         self.assertEqual(off["total_eur"], 2074.35)
+        self.assertEqual(off["stock_tier"], "supplier")
+        self.assertEqual(off["stock_text"], "Fourn. 3 à 4 jours")
+
+        r_imm = fetch_prices.parse_compumsa("https://www.compumsa.eu/item/3", html_imm, sku, comp, sample_policy(), now)
+        self.assertEqual(len(r_imm["reliable_offers"]), 1)
+        off_imm = r_imm["reliable_offers"][0]
+        self.assertEqual(off_imm["stock_tier"], "immediate")
+        self.assertEqual(off_imm["stock_text"], "En stock")
 
         r_oos = fetch_prices.parse_compumsa("https://www.compumsa.eu/item/2", html_oos, sku, comp, sample_policy(), now)
         self.assertEqual(len(r_oos["reliable_offers"]), 0)
         self.assertEqual(len(r_oos["excluded_offers"]), 1)
+        self.assertEqual(r_oos["excluded_offers"][0]["stock_tier"], "out_of_stock")
 
     def test_cart_scenarios_with_tiered_promo_rule(self) -> None:
         promo_rules = fetch_prices.parse_promo_rules(["TopAchat:0:5,500:6,1000:7"])
@@ -460,6 +474,106 @@ class TestVeillePipeline(unittest.TestCase):
             )
             cfg_rev = json.loads(cfg_path.read_text(encoding="utf-8"))
             self.assertIsNone(cfg_rev["components"][1]["purchased"])
+
+    def test_phase3_badges_parser_health_and_push(self) -> None:
+        cfg = {
+            "currency": "EUR",
+            "region": "FR",
+            "pricing_rules": {
+                "auto_update_targets": False,
+                "window_days": 30,
+                "min_days_for_rolling_avg": 7,
+            },
+            "already_owned": [],
+            "components": [
+                {
+                    "name": "32 Go DDR5",
+                    "category": "RAM",
+                    "status": "watching",
+                    "optional": False,
+                    "buy_group": "noyau_14j",
+                    "market_avg_30d_eur": 700,
+                    "historical_low_eur": 656.35,
+                    "target_price_eur": 660,
+                }
+            ],
+        }
+        items = [
+            {
+                "comp": cfg["components"][0],
+                "row": {
+                    "date": "2026-12-31",
+                    "component": "32 Go DDR5",
+                    "variant": "Kingston Fury Beast",
+                    "price_eur": "649.90",
+                    "shipping_eur": "6.45",
+                    "total_eur": "656.35",
+                    "merchant": "Compumsa.eu",
+                    "url": "https://www.compumsa.eu/item/test",
+                    "in_stock": "true",
+                },
+                "prev_total": 690.0,
+                "status": "ACHETER",
+                "status_reason": "≤ cible",
+                "critical_stock": False,
+                "critical_reason": "",
+                "reliable_in_stock_count": 3,
+                "stock_units": None,
+                "stock_tier": "supplier",
+                "stock_text": "Fourn. 1 à 6 jours",
+                "variant_changed": True,
+                "short_note": "Test note",
+                "active_odr": None,
+                "triggered_evening": True,
+            }
+        ]
+        html_1err = update_and_render.render_html(
+            cfg=cfg,
+            mode="morning",
+            run_date="2026-12-31",
+            items=items,
+            purchased_comps=[],
+            prev_total_remaining=690.0,
+            days_count=4,
+            meta={"parser_health": {"error_count": 1, "errors": [{"source": "compumsa.eu", "error": "timeout"}]}},
+        )
+        self.assertIn("⇄ autre réf.", html_1err)
+        self.assertIn("Fourn. 1 à 6 jours", html_1err)
+        self.assertNotIn("⚠ Santé parsers :", html_1err)
+
+        html_2err = update_and_render.render_html(
+            cfg=cfg,
+            mode="morning",
+            run_date="2026-12-31",
+            items=items,
+            purchased_comps=[],
+            prev_total_remaining=690.0,
+            days_count=4,
+            meta={
+                "parser_health": {
+                    "error_count": 2,
+                    "errors": [
+                        {"source": "compumsa.eu", "component": "RAM", "sku_label": "KF560", "http_status": 500, "error": "http_500"},
+                        {"source": "alternate.fr", "component": "Boîtier", "sku_label": "T600", "http_status": 200, "error": "jsonld_product_not_found"},
+                    ],
+                }
+            },
+        )
+        self.assertIn("⚠ Santé parsers :", html_2err)
+        self.assertIn("2 fiche(s) en erreur", html_2err)
+        self.assertIn("compumsa.eu", html_2err)
+        self.assertIn("jsonld_product_not_found", html_2err)
+
+        msg = update_and_render.build_push_message(
+            mode="midday",
+            buy_items=items,
+            bundle={"description": "TopAchat -7%"},
+            total_remaining=3507.43,
+        )
+        self.assertIn("[Veille PC Flash Midi]", msg)
+        self.assertIn("BUNDLE : TopAchat -7%", msg)
+        self.assertIn("ACHETER 32 Go DDR5 : 656,35 € chez Compumsa.eu (cible 660 €)", msg)
+        self.assertIn("Reste obligatoire : 3 507 €", msg)
 
 
 if __name__ == "__main__":

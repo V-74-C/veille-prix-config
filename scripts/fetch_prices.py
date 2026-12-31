@@ -293,6 +293,7 @@ def parse_comparateur_gamer(
             "trustpilot": trustpilot,
             "offer_name": offer_name,
             "in_stock": in_stock,
+            "stock_tier": "immediate" if in_stock else "out_of_stock",
             "stock_text": stock_text,
             "price_eur": round(price_eur, 2),
             "shipping_eur": round(shipping_eur, 2),
@@ -433,6 +434,7 @@ def parse_direct_jsonld(
         "trustpilot": None,
         "offer_name": prod_name,
         "in_stock": in_stock,
+        "stock_tier": "immediate" if in_stock else "out_of_stock",
         "stock_text": "En stock" if in_stock else "Indisponible",
         "price_eur": round(price_eur, 2),
         "shipping_eur": round(shipping_eur, 2),
@@ -501,8 +503,18 @@ def parse_compumsa(
         "text-danger" in low_raw
         or any(w in low_txt for w in ("indisponible", "rupture", "épuisé", "epuise", "fin de vie"))
     )
-    has_good = ("text-success" in low_raw or "text-warning" in low_raw) and not has_bad
-    in_stock = bool(has_good)
+    if "text-success" in low_raw and not has_bad:
+        in_stock = True
+        stock_tier = "immediate"
+        stock_label = stock_txt or "En stock"
+    elif "text-warning" in low_raw and not has_bad:
+        in_stock = True
+        stock_tier = "supplier"
+        stock_label = f"Fourn. {stock_txt}" if stock_txt else "Fourn. délai"
+    else:
+        in_stock = False
+        stock_tier = "out_of_stock"
+        stock_label = stock_txt or "Indisponible"
 
     fallback = float(policy.get("default_shipping_eur", {}).get("Compumsa.eu", 6.45))
     offer = {
@@ -519,7 +531,8 @@ def parse_compumsa(
         "trustpilot": None,
         "offer_name": prod_name,
         "in_stock": in_stock,
-        "stock_text": f"En stock ({stock_txt})" if (in_stock and stock_txt) else (stock_txt or "Indisponible"),
+        "stock_tier": stock_tier,
+        "stock_text": stock_label,
         "price_eur": round(price_eur, 2),
         "shipping_eur": round(fallback, 2),
         "total_eur": round(price_eur + fallback, 2),
@@ -796,6 +809,8 @@ def build_variants_summary(
                 "merchant": best["merchant"],
                 "source": best["source"],
                 "url": best["url"],
+                "stock_tier": best.get("stock_tier", "immediate"),
+                "stock_text": best.get("stock_text", "En stock"),
                 "in_stock_merchants_count": len(merchants),
             }
         )
@@ -1019,6 +1034,29 @@ def main() -> int:
             cfg.get("dealabs_rss_feeds", []), cfg["components"], policy, max_age, now
         )
 
+    ph_errors = [
+        {
+            "source": r["source"],
+            "component": r["component"],
+            "sku_label": r["sku_label"],
+            "http_status": r["http_status"],
+            "error": r["error"],
+        }
+        for r in raw_results
+        if r.get("error")
+    ]
+    antibot_count = sum(1 for r in raw_results if r.get("skipped_antibot"))
+    retired_count = sum(1 for r in raw_results if r.get("retired_silent"))
+    ok_count = len(raw_results) - antibot_count - retired_count - len(ph_errors)
+    parser_health = {
+        "total_targets": len(raw_results),
+        "ok_count": ok_count,
+        "antibot_skipped": antibot_count,
+        "retired_silent": retired_count,
+        "error_count": len(ph_errors),
+        "errors": ph_errors,
+    }
+
     payload = {
         "fetched_at_iso": now.isoformat(),
         "date": now.strftime("%Y-%m-%d"),
@@ -1026,6 +1064,7 @@ def main() -> int:
         "components": comp_map,
         "variants_snapshot": variants_snapshot,
         "cart_scenarios": cart_scenarios,
+        "parser_health": parser_health,
         "promos": promos,
         "dealabs": dealabs,
     }
@@ -1035,6 +1074,10 @@ def main() -> int:
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"=== Veille Live Fetch ({args.mode}) @ {now.strftime('%Y-%m-%d %H:%M:%S %Z')} ===")
+    print(
+        f"=== Santé parsers : {ok_count}/{len(raw_results)} OK · "
+        f"{antibot_count} anti-bot · {retired_count} retiré(s) · {len(ph_errors)} erreur(s) ==="
+    )
     for name in [c["name"] for c in watching_components]:
         info = comp_map[name]
         best = info["best_offer"]

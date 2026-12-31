@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Veille Prix PC — Tableau de bord</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #0f172a;
+      --card: #111c33;
+      --border: #1e293b;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --green: #22c55e;
+      --green-bg: rgba(34, 197, 94, 0.14);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --red: #ef4444;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --blue: #38bdf8;
+      --indigo: #818cf8;
+      --purple: #c084fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at top right, #172554 0%, var(--bg) 42%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
+    }
+    .eyebrow {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--blue);
+    }
+    h1 {
+      margin: 4px 0 2px;
+      font-size: 26px;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .banner {
+      display: none;
+      background: var(--amber-bg);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+      padding: 12px 16px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .banner code {
+      background: rgba(15, 23, 42, 0.7);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #fff;
+    }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .kpi {
+      background: rgba(17, 28, 51, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-size: 24px;
+      font-weight: 800;
+      margin-top: 6px;
+      letter-spacing: -0.02em;
+    }
+    .kpi-sub {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    @media (max-width: 860px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: rgba(17, 28, 51, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 20px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .chart-box {
+      position: relative;
+      height: 270px;
+      width: 100%;
+    }
+    .comp-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+    .pill-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .pill-btn:hover { color: #fff; border-color: #334155; }
+    .pill-btn.active {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: var(--blue);
+      color: #e0f2fe;
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th {
+      text-align: left;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+    }
+    th.num, td.num { text-align: right; }
+    td {
+      padding: 11px 8px;
+      border-bottom: 1px solid rgba(30, 41, 59, 0.8);
+      vertical-align: top;
+    }
+    tr:hover td { background: rgba(30, 41, 59, 0.35); }
+    .name { font-weight: 700; color: #f8fafc; }
+    .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .badge {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      white-space: nowrap;
+      letter-spacing: 0.03em;
+    }
+    .b-buy { background: var(--green-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
+    .b-watch { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .b-wait { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.2); }
+    .b-crit { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); margin-top: 4px; }
+    .g-passif { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; }
+    .g-noyau { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; }
+    .g-gpu { background: rgba(192, 132, 252, 0.16); color: #e9d5ff; }
+    .btn-link {
+      display: inline-block;
+      padding: 5px 10px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      text-decoration: none;
+      color: #fff;
+      background: #2563eb;
+      white-space: nowrap;
+    }
+    .btn-link.comp { background: #334155; }
+    .btn-link:hover { opacity: 0.9; }
+    .delta-up { color: #f87171; font-weight: 600; font-size: 11px; }
+    .delta-down { color: #4ade80; font-weight: 600; font-size: 11px; }
+    .delta-flat { color: var(--muted); font-size: 11px; }
+    .strategy-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+    .strategy-box {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .strategy-box strong { color: #f8fafc; }
+    footer {
+      font-size: 12px;
+      color: var(--muted);
+      text-align: center;
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">Achat échelonné · France (TTC livré)</div>
+        <h1>Veille Prix PC — Tableau de bord</h1>
+        <div class="subtitle" id="lastUpdate">Chargement des données…</div>
+      </div>
+      <div class="subtitle" id="rulesBadge"></div>
+    </header>
+
+    <div class="banner" id="errorBanner"></div>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="grid-2">
+      <div class="card" style="margin-bottom:0;">
+        <h2>Coût total obligatoire vs cible cumulée</h2>
+        <div class="chart-box"><canvas id="totalChart"></canvas></div>
+      </div>
+      <div class="card" style="margin-bottom:0;">
+        <h2 id="compChartTitle">Évolution par composant</h2>
+        <div class="comp-pills" id="compPills"></div>
+        <div class="chart-box" style="height:225px;"><canvas id="compChart"></canvas></div>
+      </div>
+    </section>
+
+    <div style="height:16px;"></div>
+
+    <section class="card">
+      <h2>Derniers relevés (cliquez un en-tête pour trier)</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="name">Composant</th>
+              <th data-sort="group">Lot</th>
+              <th class="num" data-sort="total">Prix TTC livré</th>
+              <th class="num" data-sort="target">Cible</th>
+              <th class="num" data-sort="gapPct">Écart cible</th>
+              <th class="num" data-sort="avg30">Moy. 30j / Min</th>
+              <th data-sort="status">Statut</th>
+              <th>Lien</th>
+            </tr>
+          </thead>
+          <tbody id="offersBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Stratégie d'achat échelonné &amp; filets de sécurité</h2>
+      <div class="strategy-grid">
+        <div class="strategy-box">
+          <strong>Lot Passif (sans risque de délai)</strong><br />
+          Boîtier, alimentation, AIO et SSD optionnel peuvent être achetés indépendamment dès qu'ils atteignent leur cible ou passent en alerte stock critique (ex. Tower 600 Bumblebee ou Kraken Elite 360 non-RGB).
+        </div>
+        <div class="strategy-box">
+          <strong>Lot Noyau 14j (CPU + CM + RAM)</strong><br />
+          À regrouper autant que possible sur la même fenêtre de 14 jours afin de pouvoir tester le démarrage (POST) et exercer la rétractation légale en cas de pièce défectueuse au déballage.
+        </div>
+        <div class="strategy-box">
+          <strong>Complément Amazon EU (Keepa)</strong><br />
+          Amazon.fr/.de/.es/.it bloquent le scraping direct. Poser des alertes gratuites Keepa sur les ASIN (ex. RM850x 2024 : <code>B0D9C1DT62</code>) couvre instantanément les ventes flash Europe.
+        </div>
+      </div>
+    </section>
+
+    <footer id="footerNote">Données issues de <code>components.json</code> et <code>price_history.csv</code>.</footer>
+  </div>
+
+  <script>
+    const DIRECT_DOMAINS = [
+      "alternate.fr", "infomaxparis.com", "cybertek.fr", "amazon.",
+      "compumsa.eu", "topachat.com", "ldlc.com", "materiel.net",
+      "grosbill.com", "cdiscount.com", "pccomponentes.fr", "galaxus.fr"
+    ];
+
+    function fmtEur(val, dec = 2) {
+      if (val === null || val === undefined || Number.isNaN(val)) return "—";
+      return new Intl.NumberFormat("fr-FR", {
+        style: "currency",
+        currency: "EUR",
+        minimumFractionDigits: dec,
+        maximumFractionDigits: dec
+      }).format(val);
+    }
+
+    function fmtSignedEur(val, dec = 2) {
+      const sign = val > 0 ? "+" : (val < 0 ? "-" : "");
+      return sign + fmtEur(Math.abs(val), dec);
+    }
+
+    function fmtPct(val) {
+      const sign = val > 0 ? "+" : (val < 0 ? "-" : "");
+      return sign + Math.abs(val).toFixed(1).replace(".", ",") + " %";
+    }
+
+    function parseCsv(text) {
+      const rows = [];
+      let row = [];
+      let cur = "";
+      let inQuotes = false;
+      const src = text.replace(/\r\n/g, "\n").trim();
+      for (let i = 0; i < src.length; i++) {
+        const ch = src[i];
+        if (ch === '"') {
+          if (inQuotes && src[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === "," && !inQuotes) {
+          row.push(cur);
+          cur = "";
+        } else if (ch === "\n" && !inQuotes) {
+          row.push(cur);
+          rows.push(row);
+          row = [];
+          cur = "";
+        } else {
+          cur += ch;
+        }
+      }
+      if (cur.length || row.length) {
+        row.push(cur);
+        rows.push(row);
+      }
+      if (!rows.length) return [];
+      const header = rows[0];
+      return rows.slice(1).map((cols) => {
+        const obj = {};
+        header.forEach((h, idx) => { obj[h] = cols[idx] ?? ""; });
+        obj.price_eur = parseFloat(obj.price_eur);
+        obj.shipping_eur = parseFloat(obj.shipping_eur);
+        obj.total_eur = parseFloat(obj.total_eur);
+        return obj;
+      });
+    }
+
+    function showBanner(html) {
+      const el = document.getElementById("errorBanner");
+      el.innerHTML = html;
+      el.style.display = "block";
+    }
+
+    function linkInfo(url) {
+      const low = (url || "").toLowerCase();
+      const isDirect = DIRECT_DOMAINS.some((d) => low.includes(d));
+      return { label: isDirect ? "Voir l'offre" : "Comparer", cls: isDirect ? "" : "comp" };
+    }
+
+    function groupMeta(key) {
+      if (key === "noyau_14j") return { label: "Noyau 14j", cls: "g-noyau" };
+      if (key === "gpu") return { label: "GPU", cls: "g-gpu" };
+      return { label: "Passif", cls: "g-passif" };
+    }
+
+    function evalStatus(total, comp, rules) {
+      const target = comp.target_price_eur;
+      const watchMargin = rules.watch_margin_pct ?? 7;
+      if (total <= target) return { label: "ACHETER", cls: "b-buy", rank: 0 };
+      if (total <= target * (1 + watchMargin / 100)) return { label: "SURVEILLER", cls: "b-watch", rank: 1 };
+      return { label: "ATTENDRE", cls: "b-wait", rank: 2 };
+    }
+
+    let totalChartInstance = null;
+    let compChartInstance = null;
+    let tableRowsData = [];
+    let currentSort = { key: "gapPct", asc: true };
+
+    function renderTable() {
+      const tbody = document.getElementById("offersBody");
+      const sorted = [...tableRowsData].sort((a, b) => {
+        const av = a[currentSort.key];
+        const bv = b[currentSort.key];
+        if (typeof av === "string") return currentSort.asc ? av.localeCompare(bv) : bv.localeCompare(av);
+        return currentSort.asc ? av - bv : bv - av;
+      });
+      tbody.innerHTML = sorted.map((r) => {
+        const g = groupMeta(r.group);
+        const li = linkInfo(r.url);
+        let deltaHtml = '<div class="delta-flat">= stable</div>';
+        if (r.delta !== null) {
+          if (r.delta < -0.005) deltaHtml = `<div class="delta-down">▼ ${fmtSignedEur(r.delta)}</div>`;
+          else if (r.delta > 0.005) deltaHtml = `<div class="delta-up">▲ ${fmtSignedEur(r.delta)}</div>`;
+        }
+        const shipTxt = r.shipping === 0 ? "Livraison offerte" : `dont ${fmtEur(r.shipping)} port`;
+        const optPrefix = r.optional ? "[OPTION] " : "";
+        const displayName = optPrefix + r.name.replace("(optionnel)", "").trim();
+        return `
+          <tr>
+            <td>
+              <div class="name">${displayName}</div>
+              <div class="sub">${r.variant}</div>
+              <div class="sub">${r.merchant} · relevé ${r.date}</div>
+            </td>
+            <td><span class="badge ${g.cls}">${g.label}</span></td>
+            <td class="num"><strong>${fmtEur(r.total)}</strong><div class="sub">${shipTxt}</div>${deltaHtml}</td>
+            <td class="num"><strong>${fmtEur(r.target, 0)}</strong></td>
+            <td class="num" style="color:${r.gapEur <= 0 ? "#4ade80" : (r.gapPct <= 7 ? "#fcd34d" : "#cbd5e1")};font-weight:700;">
+              ${fmtPct(r.gapPct)}<div class="sub">${fmtSignedEur(r.gapEur)}</div>
+            </td>
+            <td class="num">${fmtEur(r.avg30, 0)}<div class="sub">Min ${fmtEur(r.histLow)}</div></td>
+            <td>
+              <span class="badge ${r.statusCls}">${r.status}</span>
+              ${r.purchased ? '<div class="sub" style="color:#4ade80;">Acheté</div>' : ""}
+            </td>
+            <td><a class="btn-link ${li.cls}" href="${r.url}" target="_blank" rel="noopener">${li.label}</a></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function drawTotalChart(dates, seriesTotals, targetTotal) {
+      const ctx = document.getElementById("totalChart").getContext("2d");
+      if (totalChartInstance) totalChartInstance.destroy();
+      totalChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: dates.map((d) => d.slice(5).split("-").reverse().join("/")),
+          datasets: [
+            {
+              label: "Total obligatoire livré (€)",
+              data: seriesTotals,
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.12)",
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: true,
+              pointRadius: 4,
+              pointBackgroundColor: "#38bdf8"
+            },
+            {
+              label: "Cible cumulée (€)",
+              data: dates.map(() => targetTotal),
+              borderColor: "#22c55e",
+              borderDash: [6, 5],
+              borderWidth: 2,
+              pointRadius: 0,
+              fill: false
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+            tooltip: {
+              callbacks: { label: (c) => `${c.dataset.label}: ${fmtEur(c.parsed.y)}` }
+            }
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.08)" } },
+            y: {
+              ticks: { color: "#94a3b8", callback: (v) => fmtEur(v, 0) },
+              grid: { color: "rgba(148,163,184,0.1)" }
+            }
+          }
+        }
+      });
+    }
+
+    function drawComponentChart(comp, rows, dates) {
+      document.getElementById("compChartTitle").textContent = comp.name;
+      const byDate = {};
+      rows.filter((r) => r.component === comp.name).forEach((r) => { byDate[r.date] = r.total_eur; });
+      const values = dates.map((d) => byDate[d] ?? null);
+      const ctx = document.getElementById("compChart").getContext("2d");
+      if (compChartInstance) compChartInstance.destroy();
+      compChartInstance = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: dates.map((d) => d.slice(5).split("-").reverse().join("/")),
+          datasets: [
+            {
+              label: "Prix relevé (€)",
+              data: values,
+              borderColor: "#38bdf8",
+              backgroundColor: "rgba(56, 189, 248, 0.14)",
+              borderWidth: 2.5,
+              tension: 0.25,
+              fill: true,
+              spanGaps: true,
+              pointRadius: 4
+            },
+            {
+              label: `Cible (${fmtEur(comp.target_price_eur, 0)})`,
+              data: dates.map(() => comp.target_price_eur),
+              borderColor: "#22c55e",
+              borderDash: [6, 5],
+              borderWidth: 2,
+              pointRadius: 0
+            },
+            {
+              label: `Moy. 30j (${fmtEur(comp.market_avg_30d_eur, 0)})`,
+              data: dates.map(() => comp.market_avg_30d_eur),
+              borderColor: "#818cf8",
+              borderDash: [3, 4],
+              borderWidth: 1.8,
+              pointRadius: 0
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { labels: { color: "#cbd5e1", font: { size: 11 } } },
+            tooltip: {
+              callbacks: { label: (c) => `${c.dataset.label}: ${fmtEur(c.parsed.y)}` }
+            }
+          },
+          scales: {
+            x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(148,163,184,0.08)" } },
+            y: {
+              ticks: { color: "#94a3b8", callback: (v) => fmtEur(v, 0) },
+              grid: { color: "rgba(148,163,184,0.1)" }
+            }
+          }
+        }
+      });
+    }
+
+    async function init() {
+      if (window.location.protocol === "file:") {
+        showBanner(
+          "Ouverture en <code>file://</code> détectée : les navigateurs bloquent <code>fetch()</code> local. " +
+          "Lancez <code>python3 -m http.server 8000</code> dans le dossier du dépôt puis ouvrez <code>http://localhost:8000</code>."
+        );
+      }
+      try {
+        const [cfgRes, csvRes] = await Promise.all([
+          fetch("./components.json", { cache: "no-store" }),
+          fetch("./price_history.csv", { cache: "no-store" })
+        ]);
+        if (!cfgRes.ok || !csvRes.ok) throw new Error(`HTTP ${cfgRes.status}/${csvRes.status}`);
+        const cfg = await cfgRes.json();
+        const rows = parseCsv(await csvRes.text());
+        const rules = cfg.pricing_rules || {};
+        const dates = [...new Set(rows.map((r) => r.date))].sort();
+        const latestDate = dates[dates.length - 1] || "—";
+        const prevDate = dates.length >= 2 ? dates[dates.length - 2] : null;
+
+        document.getElementById("lastUpdate").textContent =
+          `Dernier relevé : ${latestDate} · ${dates.length} jour(s) d'historique`;
+        document.getElementById("rulesBadge").textContent =
+          `Cibles verrouillées : ${rules.auto_update_targets ? "NON (auto)" : "OUI (manuel)"}`;
+
+        const byDateComp = {};
+        rows.forEach((r) => { byDateComp[`${r.date}||${r.component}`] = r; });
+
+        let remaining = 0;
+        let spent = 0;
+        let targetMandatoryWatching = 0;
+        let targetMandatoryAll = 0;
+        let boughtMandatory = 0;
+        let totalMandatory = 0;
+        let buyCount = 0;
+        let watchCount = 0;
+
+        tableRowsData = [];
+        for (const comp of cfg.components) {
+          const isMand = !comp.optional;
+          const isWatching = (comp.status || "watching") === "watching";
+          if (isMand) {
+            totalMandatory++;
+            targetMandatoryAll += comp.target_price_eur;
+            if (!isWatching) {
+              boughtMandatory++;
+              spent += (comp.purchased && comp.purchased.price_eur) ? comp.purchased.price_eur : 0;
+            }
+          }
+          const latestRow = byDateComp[`${latestDate}||${comp.name}`] ||
+            rows.filter((r) => r.component === comp.name).slice(-1)[0];
+          const prevRow = prevDate ? byDateComp[`${prevDate}||${comp.name}`] : null;
+          if (!latestRow) continue;
+
+          const total = latestRow.total_eur;
+          const delta = prevRow ? (total - prevRow.total_eur) : null;
+          const gapEur = total - comp.target_price_eur;
+          const gapPct = comp.target_price_eur > 0 ? (gapEur / comp.target_price_eur) * 100 : 0;
+          const st = evalStatus(total, comp, rules);
+
+          if (isWatching) {
+            if (st.label === "ACHETER") buyCount++;
+            if (st.label === "SURVEILLER") watchCount++;
+            if (isMand) {
+              remaining += total;
+              targetMandatoryWatching += comp.target_price_eur;
+            }
+          }
+
+          tableRowsData.push({
+            name: comp.name,
+            optional: !!comp.optional,
+            group: comp.buy_group || "passif",
+            variant: latestRow.variant,
+            merchant: latestRow.merchant,
+            date: latestRow.date,
+            shipping: latestRow.shipping_eur,
+            total,
+            delta,
+            target: comp.target_price_eur,
+            gapEur,
+            gapPct,
+            avg30: comp.market_avg_30d_eur,
+            histLow: comp.historical_low_eur,
+            status: st.label,
+            statusCls: st.cls,
+            url: latestRow.url,
+            purchased: !isWatching
+          });
+        }
+
+        const gapTotal = remaining - targetMandatoryWatching;
+        const gapTotalPct = targetMandatoryWatching > 0 ? (gapTotal / targetMandatoryWatching) * 100 : 0;
+
+        document.getElementById("kpis").innerHTML = `
+          <div class="kpi">
+            <div class="kpi-label">Reste à acheter</div>
+            <div class="kpi-val">${fmtEur(remaining, 0)}</div>
+            <div class="kpi-sub">${fmtEur(remaining)} · ${totalMandatory - boughtMandatory} obl.</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Déjà dépensé</div>
+            <div class="kpi-val" style="color:${spent > 0 ? "#4ade80" : "#e2e8f0"};">${fmtEur(spent, 0)}</div>
+            <div class="kpi-sub">Progression : ${boughtMandatory} / ${totalMandatory} pièces</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Écart vs cibles</div>
+            <div class="kpi-val" style="color:${gapTotal <= 0 ? "#4ade80" : "#f8fafc"};">${fmtSignedEur(gapTotal, 0)}</div>
+            <div class="kpi-sub">${fmtPct(gapTotalPct)} vs ${fmtEur(targetMandatoryWatching, 0)} (total ${fmtEur(targetMandatoryAll, 0)})</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Alertes actives</div>
+            <div class="kpi-val" style="color:${buyCount > 0 ? "#4ade80" : (watchCount > 0 ? "#fcd34d" : "#94a3b8")};">${buyCount}</div>
+            <div class="kpi-sub">${watchCount} à surveiller</div>
+          </div>
+        `;
+
+        // Total chart series across dates (sum mandatory watching)
+        const seriesTotals = dates.map((d) => {
+          let sum = 0;
+          for (const comp of cfg.components) {
+            if (comp.optional || (comp.status || "watching") !== "watching") continue;
+            const r = byDateComp[`${d}||${comp.name}`];
+            if (r) sum += r.total_eur;
+          }
+          return Math.round(sum * 100) / 100;
+        });
+        drawTotalChart(dates, seriesTotals, targetMandatoryWatching);
+
+        // Component pills
+        const pillsEl = document.getElementById("compPills");
+        cfg.components.forEach((comp, idx) => {
+          const btn = document.createElement("button");
+          btn.className = "pill-btn" + (idx === 0 ? " active" : "");
+          btn.textContent = comp.category;
+          btn.addEventListener("click", () => {
+            pillsEl.querySelectorAll(".pill-btn").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            drawComponentChart(comp, rows, dates);
+          });
+          pillsEl.appendChild(btn);
+        });
+        if (cfg.components.length) drawComponentChart(cfg.components[0], rows, dates);
+
+        // Sort handlers
+        document.querySelectorAll("th[data-sort]").forEach((th) => {
+          th.addEventListener("click", () => {
+            const key = th.dataset.sort;
+            if (currentSort.key === key) currentSort.asc = !currentSort.asc;
+            else currentSort = { key, asc: key !== "total" && key !== "target" };
+            renderTable();
+          });
+        });
+        renderTable();
+      } catch (err) {
+        showBanner(`Impossible de charger les données du dépôt (${err.message}).`);
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

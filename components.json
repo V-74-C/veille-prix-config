@@ -1,11 +1,80 @@
 {
   "currency": "EUR",
   "region": "FR",
+  "dashboard_url": null,
   "pricing_rules": {
     "auto_update_targets": false,
     "window_days": 30,
     "target_discount_pct": 8,
-    "min_days_for_rolling_avg": 7
+    "min_days_for_rolling_avg": 7,
+    "watch_margin_pct": 7,
+    "watch_drop_7d_pct": 3,
+    "critical_stock_max_merchants": 1,
+    "critical_stock_max_units": 5,
+    "bundle_min_saving_pct": 10
+  },
+  "merchants_policy": {
+    "min_trustpilot": 3.5,
+    "trustpilot_exempt_merchants": [
+      "Amazon.fr",
+      "Amazon.de",
+      "Amazon.es",
+      "Amazon.it"
+    ],
+    "excluded_substrings": [
+      "getgoods",
+      "pearl",
+      "aliexpress",
+      "temu",
+      "wish",
+      "rakuten",
+      "kaufland",
+      "joybuy",
+      "backmarket",
+      "reconditionn",
+      "occasion",
+      "marketplace"
+    ],
+    "eu_trusted_merchants": [
+      "Amazon.de",
+      "Amazon.es",
+      "Amazon.it",
+      "Proshop.fr",
+      "Caseking.de",
+      "Alternate.fr",
+      "Galaxus.fr",
+      "Compumsa",
+      "PCcomponentes"
+    ],
+    "default_shipping_eur": {
+      "Alternate.fr": 9.9,
+      "Infomax Paris": 11.9,
+      "Amazon.fr": 0.0,
+      "Top Achat": 6.95,
+      "TopAchat": 6.95,
+      "LDLC": 6.95,
+      "Materiel.net": 6.95,
+      "Cybertek": 0.0,
+      "Grosbill": 6.99,
+      "PCcomponentes": 0.0,
+      "RueDuCommerce": 0.0,
+      "Fnac": 0.0,
+      "Darty": 0.0,
+      "Cdiscount": 4.99
+    }
+  },
+  "dealabs_rss_feeds": [
+    "https://www.dealabs.com/rss/groupe/informatique",
+    "https://www.dealabs.com/rss/groupe/cartes-graphiques",
+    "https://www.dealabs.com/rss/groupe/processeurs",
+    "https://www.dealabs.com/rss/groupe/cartes-meres",
+    "https://www.dealabs.com/rss/groupe/ram",
+    "https://www.dealabs.com/rss/groupe/boitiers-pc",
+    "https://www.dealabs.com/rss/groupe/ssd",
+    "https://www.dealabs.com/rss/groupe/watercooling"
+  ],
+  "promo_pages": {
+    "topachat": "https://www.topachat.com/bon-plan"
   },
   "already_owned": [
     "SSD M.2 1 To actuel"
@@ -14,28 +83,71 @@
     {
       "name": "Thermaltake The Tower 600 - Bumblebee",
       "category": "Boîtier",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "passif",
       "alternatives": [],
       "optional": false,
       "market_avg_30d_eur": 191,
-      "historical_low_eur": 176.88,
+      "historical_low_eur": 186.8,
       "target_price_eur": 165,
       "max_price_eur": null,
-      "notes": "Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris."
+      "notes": "Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris.",
+      "dealabs_keywords": [
+        "tower 600",
+        "bumblebee"
+      ],
+      "tracked_skus": [
+        {
+          "label": "CA-1Z1-00M4WN-00 (Jaune/Noir)",
+          "ean": "4711475648562",
+          "mpn": "CA-1Z1-00M4WN-00",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/thermaltake-the-tower-600-yellow-4711475648562",
+          "alternate": "https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795",
+          "idealo": "https://www.idealo.fr/prix/206039534/thermaltake-the-tower-600-bumblebee.html"
+        }
+      ]
     },
     {
       "name": "AMD Ryzen 7 9800X3D",
       "category": "Processeur",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "noyau_14j",
       "alternatives": [],
       "optional": false,
       "market_avg_30d_eur": 451,
       "historical_low_eur": 408.9,
       "target_price_eur": 395,
       "max_price_eur": null,
-      "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
+      "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray.",
+      "dealabs_keywords": [
+        "9800x3d"
+      ],
+      "tracked_skus": [
+        {
+          "label": "Boxed (boîte / sans ventirad)",
+          "ean": "730143315289",
+          "mpn": "100-100001084WOF",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289",
+          "alternate": "https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605",
+          "idealo": "https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html"
+        },
+        {
+          "label": "Tray (référence uniquement)",
+          "ean": "8592978592660",
+          "mpn": "100-000001084",
+          "reference_only": true,
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-5-2ghz-104mo-am5-tray-8592978592660"
+        }
+      ]
     },
     {
       "name": "Carte mère ATX B850 WiFi",
       "category": "Carte mère",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "noyau_14j",
       "alternatives": [
         "MSI MAG B850 Tomahawk MAX WiFi",
         "ASUS TUF Gaming B850-Plus WiFi"
@@ -45,65 +157,222 @@
       "historical_low_eur": 212.75,
       "target_price_eur": 185,
       "max_price_eur": null,
-      "notes": "Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M)."
+      "notes": "Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M).",
+      "dealabs_keywords": [
+        "b850",
+        "tuf gaming b850",
+        "b850 tomahawk"
+      ],
+      "tracked_skus": [
+        {
+          "label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+          "ean": "4711387781609",
+          "mpn": "TUF GAMING B850-PLUS WIFI",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609",
+          "idealo": "https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html"
+        },
+        {
+          "label": "MSI MAG B850 Tomahawk MAX WiFi (ATX)",
+          "ean": "4711377290623",
+          "mpn": "MAG B850 TOMAHAWK MAX WIFI",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623"
+        }
+      ]
     },
     {
       "name": "RTX 5070 Ti 16 Go (Noire)",
       "category": "Carte graphique",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "gpu",
       "alternatives": [
         "Asus PRIME GeForce RTX 5070 Ti 16 Go",
         "MSI GeForce RTX 5070 Ti 16 Go Ventus 3X",
-        "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go"
+        "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go",
+        "PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan",
+        "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF",
+        "Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC",
+        "Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS"
       ],
       "optional": false,
       "market_avg_30d_eur": 1571,
-      "historical_low_eur": 1570.0,
+      "historical_low_eur": 1570.9,
       "target_price_eur": 1460,
       "max_price_eur": null,
-      "notes": "Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les 3 références."
+      "notes": "Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les références suivies.",
+      "dealabs_keywords": [
+        "5070 ti",
+        "5070ti"
+      ],
+      "tracked_skus": [
+        {
+          "label": "MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)",
+          "ean": "4711377301589",
+          "mpn": "912-V531-083",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-4711377301589",
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html"
+        },
+        {
+          "label": "Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)",
+          "ean": "4711387861516",
+          "mpn": "PRIME-RTX5070TI-O16G",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition-4711387861516",
+          "infomax": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html"
+        },
+        {
+          "label": "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)",
+          "ean": "4711387861455",
+          "mpn": "TUF-RTX5070TI-O16G-GAMING",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455"
+        },
+        {
+          "label": "PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan",
+          "ean": "751492794594",
+          "mpn": "VCG5070T16TFXPB1-O",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594"
+        },
+        {
+          "label": "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF",
+          "ean": "4719331355579",
+          "mpn": "GV-N507TWF3OC-16GD",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579"
+        },
+        {
+          "label": "Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC",
+          "ean": "4719331355562",
+          "mpn": "GV-N507TGAMING OC-16GD",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562"
+        },
+        {
+          "label": "Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS",
+          "ean": "4710562245530",
+          "mpn": "RTX5070TI PHOENIX-S GS 16GB",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530"
+        }
+      ]
     },
     {
       "name": "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)",
       "category": "Mémoire RAM",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "noyau_14j",
       "alternatives": [
         "G.Skill Trident Z5 Neo 32 Go (2x16 Go) DDR5-6000 CL30 (Noir)",
-        "Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"
+        "Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)",
+        "Kingston Fury Beast 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)",
+        "G.Skill Flare X5 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"
       ],
       "optional": false,
       "market_avg_30d_eur": 704,
       "historical_low_eur": 699.9,
       "target_price_eur": 660,
       "max_price_eur": null,
-      "notes": "Noir, kit 2x16 Go CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance)."
+      "notes": "Noir, non-RGB, kit 2x16 Go DDR5-6000 CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance, G.Skill, Kingston Fury Beast).",
+      "dealabs_keywords": [
+        "ddr5",
+        "6000",
+        "cl30"
+      ],
+      "tracked_skus": [
+        {
+          "label": "Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)",
+          "ean": "840006673293",
+          "mpn": "CMK32GX5M2B6000Z30",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293",
+          "alternate": "https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485",
+          "idealo": "https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html"
+        },
+        {
+          "label": "G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)",
+          "ean": "4713294230454",
+          "mpn": "F5-6000J3038F16GX2-TZ5N",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454"
+        },
+        {
+          "label": "Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)",
+          "ean": "740617342994",
+          "mpn": "KF560C30BBEK2-32",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994"
+        },
+        {
+          "label": "G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)",
+          "ean": "4713294230539",
+          "mpn": "F5-6000J3038F16GX2-FX5",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539"
+        }
+      ]
     },
     {
       "name": "NZXT Kraken Elite 360 (Noir, non-RGB)",
       "category": "Refroidissement",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "passif",
       "alternatives": [],
       "optional": false,
       "market_avg_30d_eur": 252,
       "historical_low_eur": 247.8,
       "target_price_eur": 225,
       "max_price_eur": null,
-      "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant."
+      "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant.",
+      "dealabs_keywords": [
+        "kraken elite 360",
+        "rl-kn36e"
+      ],
+      "tracked_skus": [
+        {
+          "label": "2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)",
+          "ean": "5056547204130",
+          "mpn": "RL-KN36E-B2",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130",
+          "alternate": "https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060",
+          "cybertek": "https://www.cybertek.fr/nzxt-kraken-elite-360-158031"
+        }
+      ]
     },
     {
       "name": "SSD NVMe M.2 2 To (optionnel)",
       "category": "Stockage",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "passif",
       "alternatives": [
         "WD Black SN850X 2 To",
         "Samsung 990 Pro 2 To"
       ],
       "optional": true,
       "market_avg_30d_eur": 465,
-      "historical_low_eur": 440.0,
+      "historical_low_eur": 440.9,
       "target_price_eur": 350,
       "max_price_eur": null,
-      "notes": "Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement."
+      "notes": "Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement.",
+      "dealabs_keywords": [
+        "990 pro",
+        "sn850x"
+      ],
+      "tracked_skus": [
+        {
+          "label": "Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)",
+          "ean": "8806094215038",
+          "mpn": "MZ-V9P2T0BW",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038",
+          "infomax": "https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html"
+        },
+        {
+          "label": "WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)",
+          "ean": "718037891408",
+          "mpn": "WDS200T2X0E",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408"
+        }
+      ]
     },
     {
       "name": "Alimentation 850W ATX 3.1",
       "category": "Alimentation",
+      "status": "watching",
+      "purchased": null,
+      "buy_group": "passif",
       "alternatives": [
         "Corsair RM850x (2024) 850W ATX 3.1",
         "Seasonic Focus GX-850 ATX 3.1"
@@ -113,7 +382,28 @@
       "historical_low_eur": 142.49,
       "target_price_eur": 120,
       "max_price_eur": null,
-      "notes": "Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x."
+      "notes": "Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x.",
+      "dealabs_keywords": [
+        "rm850x",
+        "focus gx-850",
+        "gx 850"
+      ],
+      "tracked_skus": [
+        {
+          "label": "Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)",
+          "ean": "840006667445",
+          "mpn": "CP-9020270-EU",
+          "keepa_asin": "B0D9C1DT62",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445",
+          "alternate": "https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063"
+        },
+        {
+          "label": "Seasonic Focus GX-850 ATX 3.1 (Noir)",
+          "ean": "4711173878438",
+          "mpn": "SSR-850FX3",
+          "comparateur_gamer": "https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438"
+        }
+      ]
     }
   ]
 }

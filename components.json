@@ -27,9 +27,9 @@
       "category": "Processeur",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 428,
+      "market_avg_30d_eur": 451,
       "historical_low_eur": 408.9,
-      "target_price_eur": 394,
+      "target_price_eur": 415,
       "max_price_eur": null,
       "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
     },
@@ -70,9 +70,9 @@
         "Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"
       ],
       "optional": false,
-      "market_avg_30d_eur": 710,
+      "market_avg_30d_eur": 704,
       "historical_low_eur": 699.9,
-      "target_price_eur": 653,
+      "target_price_eur": 648,
       "max_price_eur": null,
       "notes": "Noir, kit 2x16 Go CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance)."
     },
@@ -81,9 +81,9 @@
       "category": "Refroidissement",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 250,
+      "market_avg_30d_eur": 252,
       "historical_low_eur": 247.8,
-      "target_price_eur": 230,
+      "target_price_eur": 232,
       "max_price_eur": null,
       "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant."
     },
@@ -95,9 +95,9 @@
         "Samsung 990 Pro 2 To"
       ],
       "optional": true,
-      "market_avg_30d_eur": 456,
+      "market_avg_30d_eur": 465,
       "historical_low_eur": 440.0,
-      "target_price_eur": 420,
+      "target_price_eur": 428,
       "max_price_eur": null,
       "notes": "Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement."
     },

@@ -1,0 +1,54 @@
+name: Live Price Check (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Collecte mode"
+        required: false
+        default: "morning"
+        type: choice
+        options:
+          - morning
+          - midday
+          - evening
+      promo_rule:
+        description: "Optional --promo-rule (e.g. TopAchat:0:5,500:6,1000:7)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run Level 1 live fetch
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_PROMO_RULE: ${{ inputs.promo_rule }}
+        run: |
+          MODE="${INPUT_MODE:-morning}"
+          CMD=(python3 scripts/fetch_prices.py --config components.json --mode "$MODE" --include-dealabs --include-promos --out /tmp/live.json)
+          if [ -n "$INPUT_PROMO_RULE" ]; then
+            CMD+=(--promo-rule "$INPUT_PROMO_RULE")
+          fi
+          "${CMD[@]}" | tee /tmp/live_summary.txt
+          {
+            echo "### Live Check ($MODE)"
+            echo '```text'
+            cat /tmp/live_summary.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload JSON snapshot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: veille-live-${{ inputs.mode || 'morning' }}
+          path: /tmp/live.json
+          retention-days: 7

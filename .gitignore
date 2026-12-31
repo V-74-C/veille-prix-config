@@ -3,3 +3,9 @@ __pycache__/
 *$py.class
 .DS_Store
 *.tmp
+*.bak
+.venv/
+venv/
+.pytest_cache/
+veille_live*.json
+veille_meta*.json

@@ -5,23 +5,42 @@ on:
     branches: [ main ]
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Compile Python scripts
+        run: python3 -m py_compile scripts/*.py
       - name: Run pipeline unit tests
         run: python3 -m unittest discover -s scripts -p "test_*.py" -v
-      - name: Validate config, CSV, rapport.html, state, variants and embed
-        run: python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html
-      - name: Check inline JS syntax in index.html
+      - name: Validate config, CSV, rapport.html, state, variants, embed and target lock
         run: |
+          if [ "${{ github.event_name }}" = "pull_request" ] && [ -n "${{ github.base_ref }}" ]; then
+            python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html --check-targets-ref "origin/${{ github.base_ref }}"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html --check-targets-ref HEAD~1
+          else
+            python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html
+          fi
+      - name: Check JS syntax (index.html inline blocks & vendored Chart.js)
+        run: |
+          node --check assets/chart.umd.min.js
           python3 - << 'EOF'
           import re, subprocess, sys, tempfile
           html = open("index.html", encoding="utf-8").read()
@@ -33,5 +52,5 @@ jobs:
                   f.write(b)
                   f.flush()
                   subprocess.run(["node", "--check", f.name], check=True)
-          print(f"JS SYNTAX OK ({len(blocks)} inline block(s))")
+          print(f"JS SYNTAX OK ({len(blocks)} inline block(s) + assets/chart.umd.min.js)")
           EOF

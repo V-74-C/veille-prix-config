@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Fetch real-time Level 1 PC component prices, promo codes, and Dealabs RSS deals.
+"""Fetch real-time Level 1 PC component prices, promo codes, and Dealabs/MyDealz RSS deals.
 
 Pure Python 3.12 stdlib using curl (Infomax Paris rejects default Python urllib UA).
 Supports Comparateur-Gamer, Alternate.fr, Infomax Paris, Compumsa.eu, TopAchat promos,
-Dealabs RSS, multi-variant snapshots, and tiered promo-code cart simulation.
+Dealabs FR + MyDealz DE RSS, multi-variant snapshots, and tiered promo-code cart simulation.
 Respects anti-bot HTTP 403/503 responses gracefully without retries or bypasses.
 """
 
@@ -17,84 +17,84 @@ import json
 import re
 import statistics
 import subprocess
+import sys
+import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
+from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
-PARIS_TZ = ZoneInfo("Europe/Paris")
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+
+from common import (  # noqa: E402
+    MERCHANT_ALIASES,
+    PARIS_TZ,
+    normalize_ean13,
+    normalize_merchant,
+    parse_euro,
+    parse_iso_dt,
+)
+
 USER_AGENT = "Mozilla/5.0"
 
-MERCHANT_ALIASES = {
-    "alternate": "Alternate.fr",
-    "alternate.fr": "Alternate.fr",
-    "alternate gmbh": "Alternate.fr",
-    "top achat": "TopAchat",
-    "topachat": "TopAchat",
-    "cdiscount": "Cdiscount",
-    "pccomponentes": "PCcomponentes",
-    "pccomponentes.fr": "PCcomponentes",
-    "infomax": "Infomax Paris",
-    "infomax paris": "Infomax Paris",
-    "rue du commerce": "RueDuCommerce",
-    "rueducommerce": "RueDuCommerce",
-    "cybertek": "Cybertek",
-    "amazon.fr": "Amazon.fr",
-    "amazon.de": "Amazon.de",
-    "amazon.es": "Amazon.es",
-    "amazon.it": "Amazon.it",
-    "ldlc": "LDLC",
-    "materiel.net": "Materiel.net",
-    "grosbill": "Grosbill",
-    "fnac": "Fnac",
-    "darty": "Darty",
-    "galaxus.fr": "Galaxus.fr",
-    "compumsa": "Compumsa.eu",
-    "compumsa.eu": "Compumsa.eu",
+PROMO_STOPWORDS = {
+    "ACTIF",
+    "VALIDE",
+    "VALIDES",
+    "EXCLUSIF",
+    "OFFERT",
+    "OFFERTE",
+    "GRATUIT",
+    "GRATUITE",
+    "PROMO",
+    "PROMOS",
+    "CODE",
+    "CODES",
+    "TOPA",
+    "TOPACHAT",
+    "REMISE",
+    "REMISES",
+    "COUPON",
+    "DANS",
+    "SUR",
+    "POUR",
+    "AVEC",
+    "VOIR",
+    "PLUS",
+    "TOUT",
+    "TOUS",
+    "VOTRE",
+    "NOTRE",
+    "JUSQU",
+    "DISPO",
+    "DIRECT",
+    "PANIER",
+    "COMMANDE",
+    "SOLDE",
+    "SOLDES",
+    "BIENTOT",
+    "EXPIRE",
+    "TEST",
+    "INFO",
+    "ICI",
+    "LES",
+    "DES",
+    "UNE",
+    "EST",
+    "SONT",
 }
 
-
-def normalize_merchant(name: str) -> str:
-    cleaned = re.sub(r"\s+", " ", html_lib.unescape(name or "")).strip()
-    return MERCHANT_ALIASES.get(cleaned.lower(), cleaned)
-
-
-def parse_euro(raw: str | float | int | None) -> float | None:
-    """Parse EUR price supporting FR/EU thousands dots/spaces (2.067,90), US (1,570.90), and JSON floats (176.9)."""
-    if raw is None:
-        return None
-    if isinstance(raw, (int, float)):
-        return round(float(raw), 2)
-    s = html_lib.unescape(str(raw))
-    s = s.replace("\xa0", "").replace("\u202f", "").replace(" ", "")
-    m = re.search(r"(\d[\d.,]*)", s)
-    if not m:
-        return None
-    tok = m.group(1).rstrip(".,")
-    if not tok:
-        return None
-
-    has_dot = "." in tok
-    has_comma = "," in tok
-    if has_dot and has_comma:
-        if tok.rfind(",") > tok.rfind("."):
-            tok = tok.replace(".", "").replace(",", ".")
-        else:
-            tok = tok.replace(",", "")
-    elif has_comma:
-        if re.match(r"^\d{1,3}(?:,\d{3})+$", tok):
-            tok = tok.replace(",", "")
-        else:
-            tok = tok.replace(",", ".")
-    elif has_dot:
-        if re.match(r"^\d{1,3}(?:\.\d{3})+$", tok):
-            tok = tok.replace(".", "")
-
-    try:
-        return round(float(tok), 2)
-    except ValueError:
-        return None
+__all__ = [
+    "MERCHANT_ALIASES",
+    "PARIS_TZ",
+    "normalize_merchant",
+    "normalize_ean13",
+    "parse_euro",
+    "parse_iso_dt",
+]
 
 
 def strip_tags(raw: str) -> str:
@@ -102,40 +102,65 @@ def strip_tags(raw: str) -> str:
     return re.sub(r"\s+", " ", html_lib.unescape(txt)).strip()
 
 
-def curl_get(url: str, timeout: int = 15) -> tuple[int, str, str | None]:
-    """Perform HTTP GET via curl; return (http_code, body, error)."""
-    try:
-        proc = subprocess.run(
-            [
-                "curl",
-                "-sSL",
-                "-w",
-                "\n__HTTP_CODE__:%{http_code}",
-                "-A",
-                USER_AGENT,
-                "--max-time",
-                str(timeout),
-                url,
-            ],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout + 5,
-        )
-    except Exception as exc:
-        return 0, "", str(exc)
+def curl_get(url: str, timeout: int = 15, retries: int = 1) -> tuple[int, str, str | None]:
+    """Perform HTTP GET via curl; return (http_code, body, error).
 
-    out = proc.stdout or ""
-    marker = re.search(r"\n__HTTP_CODE__:(\d{3})\s*$", out)
-    if marker:
-        code = int(marker.group(1))
-        body = out[: marker.start()]
-    else:
-        code = 0
-        body = out
-    err = proc.stderr.strip() if proc.returncode != 0 and not code else None
-    return code, body, err
+    Never retries HTTP 403/503/404. Retries once only on transient network errors (code == 0).
+    Reports non-zero curl exit codes even if HTTP 200 headers were already received (truncated body).
+    """
+    attempts = max(1, 1 + retries)
+    last_code, last_body, last_err = 0, "", None
+
+    for attempt in range(attempts):
+        try:
+            proc = subprocess.run(
+                [
+                    "curl",
+                    "-sSL",
+                    "-w",
+                    "\n__HTTP_CODE__:%{http_code}",
+                    "-A",
+                    USER_AGENT,
+                    "--connect-timeout",
+                    "6",
+                    "--max-time",
+                    str(timeout),
+                    url,
+                ],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=timeout + 8,
+            )
+        except Exception as exc:
+            last_code, last_body, last_err = 0, "", str(exc)
+            if attempt + 1 < attempts:
+                time.sleep(1.5)
+                continue
+            return last_code, last_body, last_err
+
+        out = proc.stdout or ""
+        marker = re.search(r"\n__HTTP_CODE__:(\d{3})\s*$", out)
+        if marker:
+            code = int(marker.group(1))
+            body = out[: marker.start()]
+        else:
+            code = 0
+            body = out
+
+        if proc.returncode != 0:
+            err = proc.stderr.strip() or f"curl_exit_{proc.returncode}"
+        else:
+            err = None
+
+        last_code, last_body, last_err = code, body, err
+        if code == 0 and attempt + 1 < attempts:
+            time.sleep(1.5)
+            continue
+        return code, body, err
+
+    return last_code, last_body, last_err
 
 
 def parse_cg_timestamp(page_html: str) -> tuple[str | None, str | None]:
@@ -164,6 +189,41 @@ def default_shipping_for(merchant: str, policy: dict[str, Any]) -> tuple[float, 
     return 0.0, False
 
 
+def _matches_exclude_keyword(text_low: str, kw: str) -> bool:
+    kw_low = kw.lower().strip()
+    if not kw_low:
+        return False
+    target = text_low
+    if kw_low == "rgb":
+        target = re.sub(r"non[\s-]*rgb|sans[\s-]*rgb|anneau[\s-]+rgb", "", target)
+    escaped = re.escape(kw_low).replace(r"\ ", r"[\s-]+")
+    prefix = r"(?<!\d)" if kw_low[0].isdigit() else r"\b"
+    suffix = r"(?!\d)" if kw_low[-1].isdigit() else r"\b"
+    if kw_low in {"1 to", "1to", "1 tb", "1tb", "4 to", "4to", "4 tb", "4tb", "8 to", "8tb", "240", "280", "420"}:
+        # Ensure we don't match e.g. '3240' or '1280' or '1024' or '2400' or '4200'
+        return bool(re.search(rf"(?<!\d)(?<!\w){escaped}(?!\w)(?!\d)", target))
+    if kw_low == "ice":
+        return bool(re.search(r"\bice\b", target))
+    return bool(re.search(rf"{prefix}{escaped}{suffix}", target))
+
+
+def check_price_sanity(
+    price_eur: float | None, total_eur: float | None, component: dict[str, Any]
+) -> str | None:
+    """Reject <= 0 prices or aberrant prices (< 35% of market_avg_30d_eur)."""
+    if price_eur is None or total_eur is None or price_eur <= 0 or total_eur <= 0:
+        return "invalid_price:<=0"
+    avg30 = component.get("market_avg_30d_eur")
+    if avg30 is not None:
+        try:
+            avg_val = float(avg30)
+            if avg_val > 0 and total_eur < avg_val * 0.35:
+                return f"suspect_aberrant_price:{total_eur:.2f}"
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
 def is_excluded_offer(
     merchant: str,
     offer_name: str,
@@ -188,16 +248,32 @@ def is_excluded_offer(
     ):
         return f"low_trustpilot:{trustpilot_score}"
 
-    comp_name = component.get("name", "").lower()
-    notes = component.get("notes", "").lower()
-    if "non-rgb" in comp_name or "non-rgb" in notes:
-        cleaned = re.sub(r"non[\s-]*rgb|sans[\s-]*rgb", "", offer_name.lower())
-        if re.search(r"\brgb\b", cleaned):
-            return "component_mismatch:rgb_excluded"
-    if "b850" in comp_name and "micro-atx" in notes and re.search(r"\bb850m\b", offer_name.lower()):
-        return "component_mismatch:micro_atx_excluded"
+    offer_low = offer_name.lower()
+    if "exclude_keywords" in component:
+        for kw in component.get("exclude_keywords") or []:
+            if _matches_exclude_keyword(offer_low, str(kw)):
+                return f"component_mismatch:{str(kw).lower().replace(' ', '_')}"
+    else:
+        comp_name = component.get("name", "").lower()
+        notes = component.get("notes", "").lower()
+        if "non-rgb" in comp_name or "non-rgb" in notes:
+            if _matches_exclude_keyword(offer_low, "rgb"):
+                return "component_mismatch:rgb_excluded"
+        if "b850" in comp_name and "micro-atx" in notes and re.search(r"\bb850m\b", offer_low):
+            return "component_mismatch:micro_atx_excluded"
 
     return None
+
+
+def _is_stale_for_intraday(ts_iso: str | None, now: datetime) -> bool:
+    if not ts_iso:
+        return True
+    ts_dt = parse_iso_dt(ts_iso)
+    if ts_dt.date() < now.date():
+        return True
+    if ts_dt.date() == now.date() and ts_dt.hour < 10:
+        return True
+    return False
 
 
 def parse_comparateur_gamer(
@@ -207,17 +283,46 @@ def parse_comparateur_gamer(
     component: dict[str, Any],
     policy: dict[str, Any],
     now: datetime,
+    mode: str = "morning",
 ) -> dict[str, Any]:
     ts_label, ts_iso = parse_cg_timestamp(page_html)
     age_hours = None
     if ts_iso:
-        ts_dt = datetime.fromisoformat(ts_iso)
+        ts_dt = parse_iso_dt(ts_iso)
         age_hours = round((now - ts_dt).total_seconds() / 3600.0, 2)
 
     idx = page_html.find("<!-- PRICE TABLE -->")
     table_section = page_html[idx:] if idx != -1 else page_html
     m_table = re.search(r"<table[^>]*>(.*?)</table>", table_section, re.S)
-    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", m_table.group(1), re.S) if m_table else []
+    if not m_table:
+        return {
+            "source": "comparateur-gamer.fr",
+            "url": url,
+            "http_status": 200,
+            "timestamp_label": ts_label,
+            "timestamp_iso": ts_iso,
+            "age_hours": age_hours,
+            "error": "cg_table_missing",
+            "reliable_offers": [],
+            "excluded_offers": [],
+        }
+
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", m_table.group(1), re.S)
+    if len(rows) <= 1:
+        return {
+            "source": "comparateur-gamer.fr",
+            "url": url,
+            "http_status": 200,
+            "timestamp_label": ts_label,
+            "timestamp_iso": ts_iso,
+            "age_hours": age_hours,
+            "error": "cg_empty_table",
+            "reliable_offers": [],
+            "excluded_offers": [],
+        }
+
+    is_stale_intraday = mode in ("midday", "evening") and _is_stale_for_intraday(ts_iso, now)
+    parse_error = "cg_timestamp_missing" if ts_label is None else None
 
     reliable: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
@@ -252,13 +357,14 @@ def parse_comparateur_gamer(
 
         ship_low = ship_text.lower()
         sub_low = price_sub.lower()
+        m_ship_explicit = re.search(r"\+\s*(\d+(?:[.,]\d{1,2})?)\s*€", ship_text)
         if "gratuite" in ship_low or "offert" in ship_low or "tout inclus" in sub_low:
             shipping_eur = 0.0
             total_eur = price_main
             price_eur = price_main
             shipping_source = "free"
-        elif re.search(r"\+\s*\d+(?:[.,]\d{1,2})?\s*€", ship_text):
-            shipping_eur = parse_euro(ship_text) or 0.0
+        elif m_ship_explicit:
+            shipping_eur = parse_euro(m_ship_explicit.group(1)) or 0.0
             total_eur = price_main
             m_prod = re.search(r"dont\s+(\d[\d\s\xa0\u202f.]*(?:[.,]\d{1,2})?)\s*€\s*produit", sub_low)
             if m_prod:
@@ -281,7 +387,7 @@ def parse_comparateur_gamer(
 
         offer = {
             "source": "comparateur-gamer.fr",
-            "source_timestamp": ts_iso or now.isoformat(),
+            "source_timestamp": ts_iso,
             "source_timestamp_label": ts_label or "non daté",
             "source_age_hours": age_hours,
             "corroborated": age_hours is not None and age_hours < 24.0,
@@ -303,8 +409,19 @@ def parse_comparateur_gamer(
             "outbound_url": outbound_url,
         }
 
+        if is_stale_intraday:
+            offer["exclude_reason"] = "stale_morning_cg"
+            excluded.append(offer)
+            continue
+
         if not in_stock:
             offer["exclude_reason"] = f"out_of_stock:{stock_text}"
+            excluded.append(offer)
+            continue
+
+        sanity_err = check_price_sanity(price_eur, total_eur, component)
+        if sanity_err:
+            offer["exclude_reason"] = sanity_err
             excluded.append(offer)
             continue
 
@@ -315,16 +432,41 @@ def parse_comparateur_gamer(
         else:
             reliable.append(offer)
 
-    return {
+    res: dict[str, Any] = {
         "source": "comparateur-gamer.fr",
         "url": url,
         "http_status": 200,
         "timestamp_label": ts_label,
         "timestamp_iso": ts_iso,
         "age_hours": age_hours,
+        "stale_morning_cg": is_stale_intraday,
         "reliable_offers": reliable,
         "excluded_offers": excluded,
     }
+    if parse_error:
+        res["error"] = parse_error
+    return res
+
+
+def _is_product_type(item: dict[str, Any]) -> bool:
+    t = item.get("@type")
+    if isinstance(t, str):
+        return t == "Product"
+    if isinstance(t, list):
+        return any(str(x) == "Product" for x in t)
+    return False
+
+
+def _walk_jsonld(node: Any, out: list[dict[str, Any]]) -> None:
+    if isinstance(node, list):
+        for el in node:
+            _walk_jsonld(el, out)
+    elif isinstance(node, dict):
+        if _is_product_type(node):
+            out.append(node)
+        graph = node.get("@graph")
+        if graph is not None:
+            _walk_jsonld(graph, out)
 
 
 def extract_jsonld_products(page_html: str) -> list[dict[str, Any]]:
@@ -339,11 +481,29 @@ def extract_jsonld_products(page_html: str) -> list[dict[str, Any]]:
             data = json.loads(raw)
         except json.JSONDecodeError:
             continue
-        items = data if isinstance(data, list) else [data]
-        for item in items:
-            if isinstance(item, dict) and item.get("@type") == "Product":
-                products.append(item)
+        _walk_jsonld(data, products)
     return products
+
+
+def _select_best_jsonld_offer(offers_raw: Any) -> dict[str, Any]:
+    if isinstance(offers_raw, dict):
+        return offers_raw
+    if not isinstance(offers_raw, list) or not offers_raw:
+        return {}
+    candidates = [o for o in offers_raw if isinstance(o, dict)]
+    if not candidates:
+        return {}
+
+    def _offer_key(o: dict[str, Any]) -> tuple[int, int, float]:
+        curr = str(o.get("priceCurrency") or "EUR").upper()
+        is_eur = 0 if curr == "EUR" else 1
+        avail = str(o.get("availability", "")).lower()
+        is_instock = 0 if "instock" in avail else 1
+        p = parse_euro(o.get("price") if o.get("price") is not None else o.get("lowPrice"))
+        price_val = p if (p is not None and p > 0) else 1e12
+        return (is_eur, is_instock, price_val)
+
+    return sorted(candidates, key=_offer_key)[0]
 
 
 def extract_shipping_from_offer(offer_obj: dict[str, Any], fallback: float) -> tuple[float, str]:
@@ -359,6 +519,60 @@ def extract_shipping_from_offer(offer_obj: dict[str, Any], fallback: float) -> t
     return fallback, "default_policy"
 
 
+def _extract_jsonld_ean(prod: dict[str, Any]) -> str | None:
+    for key in ("gtin13", "gtin", "gtin14", "gtin12"):
+        norm = normalize_ean13(prod.get(key))
+        if norm:
+            return norm
+    return None
+
+
+def _check_ean_match(page_ean: str | None, sku: dict[str, Any]) -> str | None:
+    if not page_ean:
+        return None
+    allowed = set()
+    primary_ean = normalize_ean13(sku.get("ean"))
+    if primary_ean:
+        allowed.add(primary_ean)
+    for alt in sku.get("alt_eans") or []:
+        norm = normalize_ean13(alt)
+        if norm:
+            allowed.add(norm)
+    if allowed and page_ean not in allowed:
+        expected = primary_ean or sorted(allowed)[0]
+        return f"ean_mismatch:{page_ean}!={expected}"
+    return None
+
+
+def _retired_marker_offer(
+    source_name: str, merchant_label: str, url: str, sku: dict[str, Any], now: datetime
+) -> dict[str, Any]:
+    return {
+        "source": source_name,
+        "source_timestamp": now.isoformat(),
+        "source_timestamp_label": f"direct retired ({now.strftime('%d/%m %Hh%M')})",
+        "source_age_hours": 0.0,
+        "corroborated": True,
+        "sku_label": sku["label"],
+        "ean": sku.get("ean"),
+        "keepa_asin": sku.get("keepa_asin"),
+        "reference_only": bool(sku.get("reference_only", False)),
+        "merchant": merchant_label,
+        "trustpilot": None,
+        "offer_name": sku["label"],
+        "in_stock": False,
+        "stock_tier": "out_of_stock",
+        "stock_text": "Retiré",
+        "price_eur": 0.0,
+        "shipping_eur": 0.0,
+        "total_eur": 0.0,
+        "shipping_source": "retired",
+        "url": url,
+        "outbound_url": url,
+        "exclude_reason": "retired_silent",
+    }
+
+
 def parse_direct_jsonld(
     source_name: str,
     merchant_label: str,
@@ -368,8 +582,11 @@ def parse_direct_jsonld(
     component: dict[str, Any],
     policy: dict[str, Any],
     now: datetime,
-    fallback_shipping: float,
+    fallback_shipping: float | None = None,
 ) -> dict[str, Any]:
+    if fallback_shipping is None:
+        fallback_shipping, _ = default_shipping_for(merchant_label, policy)
+
     products = extract_jsonld_products(page_html)
     if not products:
         if source_name == "alternate.fr" and sku.get("alternate_retired"):
@@ -377,9 +594,10 @@ def parse_direct_jsonld(
                 "source": source_name,
                 "url": url,
                 "http_status": 200,
+                "timestamp_iso": now.isoformat(),
                 "retired_silent": True,
                 "reliable_offers": [],
-                "excluded_offers": [],
+                "excluded_offers": [_retired_marker_offer(source_name, merchant_label, url, sku, now)],
             }
         return {
             "source": source_name,
@@ -392,11 +610,10 @@ def parse_direct_jsonld(
 
     prod = products[0]
     prod_name = str(prod.get("name", ""))
-    offers_obj = prod.get("offers", {})
-    if isinstance(offers_obj, list):
-        offers_obj = offers_obj[0] if offers_obj else {}
-
-    price_eur = parse_euro(offers_obj.get("price"))
+    offers_obj = _select_best_jsonld_offer(prod.get("offers", {}))
+    raw_price = offers_obj.get("price") if offers_obj.get("price") is not None else offers_obj.get("lowPrice")
+    price_eur = parse_euro(raw_price)
+    currency = str(offers_obj.get("priceCurrency") or "").upper().strip()
     avail = str(offers_obj.get("availability", ""))
     in_stock = "instock" in avail.lower()
     shipping_eur, ship_src = extract_shipping_from_offer(offers_obj, fallback_shipping)
@@ -406,6 +623,9 @@ def parse_direct_jsonld(
     if source_name == "alternate.fr" and expected_id and prod.get("sku"):
         if str(prod.get("sku")) != expected_id.group(1):
             sku_mismatch = f"sku_mismatch:{prod.get('sku')}!={expected_id.group(1)}"
+
+    page_ean = _extract_jsonld_ean(prod)
+    ean_mismatch = _check_ean_match(page_ean, sku)
 
     reliable: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
@@ -420,6 +640,7 @@ def parse_direct_jsonld(
             "excluded_offers": [],
         }
 
+    total_eur = round(price_eur + shipping_eur, 2)
     offer = {
         "source": source_name,
         "source_timestamp": now.isoformat(),
@@ -438,17 +659,27 @@ def parse_direct_jsonld(
         "stock_text": "En stock" if in_stock else "Indisponible",
         "price_eur": round(price_eur, 2),
         "shipping_eur": round(shipping_eur, 2),
-        "total_eur": round(price_eur + shipping_eur, 2),
+        "total_eur": total_eur,
         "shipping_source": ship_src,
         "url": url,
         "outbound_url": url,
     }
 
-    if sku_mismatch:
+    sanity_err = check_price_sanity(price_eur, total_eur, component)
+    if currency and currency != "EUR":
+        offer["exclude_reason"] = f"non_eur_currency:{currency}"
+        excluded.append(offer)
+    elif sku_mismatch:
         offer["exclude_reason"] = sku_mismatch
+        excluded.append(offer)
+    elif ean_mismatch:
+        offer["exclude_reason"] = ean_mismatch
         excluded.append(offer)
     elif not in_stock:
         offer["exclude_reason"] = f"out_of_stock:{avail}"
+        excluded.append(offer)
+    elif sanity_err:
+        offer["exclude_reason"] = sanity_err
         excluded.append(offer)
     else:
         reason = is_excluded_offer(merchant_label, prod_name, None, policy, component)
@@ -468,6 +699,87 @@ def parse_direct_jsonld(
     }
 
 
+class CompumsaHTMLParser(HTMLParser):
+    """Lightweight stdlib HTMLParser for Compumsa.eu ASP.NET product pages."""
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._h1_depth = 0
+        self._price_depth = 0
+        self._ean_depth = 0
+        self._stock_depth = 0
+
+        self.h1_parts: list[str] = []
+        self.price_parts: list[str] = []
+        self.ean_parts: list[str] = []
+        self.stock_parts: list[str] = []
+        self.stock_classes: set[str] = set()
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+        el_id = attr_map.get("id", "")
+        cls_tokens = {c.lower() for c in attr_map.get("class", "").split()}
+
+        if t == "h1":
+            self._h1_depth += 1
+        elif self._h1_depth > 0:
+            self._h1_depth += 1
+
+        if el_id == "ContentPlaceHolderMain_LabelPrice":
+            self._price_depth += 1
+        elif self._price_depth > 0:
+            self._price_depth += 1
+
+        if el_id == "ContentPlaceHolderMain_LabelCodeEAN":
+            self._ean_depth += 1
+        elif self._ean_depth > 0:
+            self._ean_depth += 1
+
+        if el_id == "ContentPlaceHolderMain_LabelStock" or "stock-item" in cls_tokens:
+            self._stock_depth += 1
+            self.stock_classes.update(cls_tokens)
+        elif self._stock_depth > 0:
+            self._stock_depth += 1
+            self.stock_classes.update(cls_tokens)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self._h1_depth > 0:
+            self._h1_depth -= 1
+        if self._price_depth > 0:
+            self._price_depth -= 1
+        if self._ean_depth > 0:
+            self._ean_depth -= 1
+        if self._stock_depth > 0:
+            self._stock_depth -= 1
+
+    def handle_data(self, data: str) -> None:
+        if self._h1_depth > 0:
+            self.h1_parts.append(data)
+        if self._price_depth > 0:
+            self.price_parts.append(data)
+        if self._ean_depth > 0:
+            self.ean_parts.append(data)
+        if self._stock_depth > 0:
+            self.stock_parts.append(data)
+
+    @property
+    def title(self) -> str:
+        return re.sub(r"\s+", " ", "".join(self.h1_parts)).strip()
+
+    @property
+    def price_text(self) -> str:
+        return re.sub(r"\s+", " ", "".join(self.price_parts)).strip()
+
+    @property
+    def ean_text(self) -> str:
+        return re.sub(r"\s+", " ", "".join(self.ean_parts)).strip()
+
+    @property
+    def stock_text(self) -> str:
+        return re.sub(r"\s+", " ", "".join(self.stock_parts)).strip()
+
+
 def parse_compumsa(
     url: str,
     page_html: str,
@@ -476,11 +788,12 @@ def parse_compumsa(
     policy: dict[str, Any],
     now: datetime,
 ) -> dict[str, Any]:
-    """Parse Compumsa.eu product HTML (ASP.NET LabelPrice + stock-item)."""
-    m_price = re.search(
-        r'<span[^>]*id="ContentPlaceHolderMain_LabelPrice"[^>]*>([^<]+)<', page_html, re.I
-    )
-    price_eur = parse_euro(m_price.group(1)) if m_price else None
+    """Parse Compumsa.eu product HTML using stdlib HTMLParser."""
+    parser = CompumsaHTMLParser()
+    parser.feed(page_html)
+    parser.close()
+
+    price_eur = parse_euro(parser.price_text)
     if price_eur is None:
         return {
             "source": "compumsa.eu",
@@ -491,23 +804,34 @@ def parse_compumsa(
             "excluded_offers": [],
         }
 
-    m_h1 = re.search(r"<h1[^>]*>(.*?)</h1>", page_html, re.S | re.I)
-    prod_name = strip_tags(m_h1.group(1)) if m_h1 else sku["label"]
-
-    m_stock = re.search(r'class="stock-item"[^>]*>(.*?)</(?:div|p|td)>', page_html, re.S | re.I)
-    stock_raw = m_stock.group(1) if m_stock else ""
-    stock_txt = strip_tags(stock_raw)
-    low_raw = stock_raw.lower()
+    prod_name = parser.title or sku["label"]
+    stock_txt = parser.stock_text
     low_txt = stock_txt.lower()
+    classes = parser.stock_classes
+
     has_bad = (
-        "text-danger" in low_raw
-        or any(w in low_txt for w in ("indisponible", "rupture", "épuisé", "epuise", "fin de vie"))
+        "text-danger" in classes
+        or any(
+            w in low_txt
+            for w in (
+                "indisponible",
+                "non disponible",
+                "rupture",
+                "épuisé",
+                "epuise",
+                "fin de vie",
+                "délai inconnu",
+                "delai inconnu",
+                "précommande",
+                "precommande",
+            )
+        )
     )
-    if "text-success" in low_raw and not has_bad:
+    if "text-success" in classes and not has_bad:
         in_stock = True
         stock_tier = "immediate"
         stock_label = stock_txt or "En stock"
-    elif "text-warning" in low_raw and not has_bad:
+    elif "text-warning" in classes and not has_bad:
         in_stock = True
         stock_tier = "supplier"
         stock_label = f"Fourn. {stock_txt}" if stock_txt else "Fourn. délai"
@@ -516,7 +840,14 @@ def parse_compumsa(
         stock_tier = "out_of_stock"
         stock_label = stock_txt or "Indisponible"
 
-    fallback = float(policy.get("default_shipping_eur", {}).get("Compumsa.eu", 6.45))
+    page_ean = normalize_ean13(parser.ean_text)
+    ean_mismatch = _check_ean_match(page_ean, sku)
+
+    fallback, _ = default_shipping_for("Compumsa.eu", policy)
+    if fallback == 0.0 and "compumsa.eu" not in {k.lower() for k in policy.get("default_shipping_eur", {})}:
+        fallback = 6.45
+    total_eur = round(price_eur + fallback, 2)
+
     offer = {
         "source": "compumsa.eu",
         "source_timestamp": now.isoformat(),
@@ -535,7 +866,7 @@ def parse_compumsa(
         "stock_text": stock_label,
         "price_eur": round(price_eur, 2),
         "shipping_eur": round(fallback, 2),
-        "total_eur": round(price_eur + fallback, 2),
+        "total_eur": total_eur,
         "shipping_source": "default_policy",
         "url": url,
         "outbound_url": url,
@@ -543,8 +874,15 @@ def parse_compumsa(
 
     reliable: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
-    if not in_stock:
+    sanity_err = check_price_sanity(price_eur, total_eur, component)
+    if ean_mismatch:
+        offer["exclude_reason"] = ean_mismatch
+        excluded.append(offer)
+    elif not in_stock:
         offer["exclude_reason"] = f"out_of_stock:{stock_txt or 'unknown'}"
+        excluded.append(offer)
+    elif sanity_err:
+        offer["exclude_reason"] = sanity_err
         excluded.append(offer)
     else:
         reason = is_excluded_offer("Compumsa.eu", prod_name, None, policy, component)
@@ -564,53 +902,65 @@ def parse_compumsa(
     }
 
 
+def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
+    """Extract plausible uppercase promo codes from TopAchat HTML, rejecting French stopwords."""
+    text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", body, flags=re.S | re.I)
+    text = strip_tags(text)
+    seen_codes: dict[str, str] = {}
+    pat = re.compile(r"(?:code\s+promo|avec\s+le\s+code|code\s*:)\s+([A-Z0-9][A-Z0-9_-]{2,19})\b")
+    for m in pat.finditer(text):
+        code_tok = m.group(1)
+        if code_tok in PROMO_STOPWORDS:
+            continue
+        if len(code_tok) < 4 and not re.search(r"\d", code_tok):
+            continue
+        if code_tok not in seen_codes:
+            start = max(0, m.start() - 45)
+            end = min(len(text), m.end() + 100)
+            seen_codes[code_tok] = re.sub(r"\s+", " ", text[start:end]).strip()
+    return [{"code": k, "snippet": v} for k, v in seen_codes.items()]
+
+
 def fetch_topachat_promos(url: str) -> dict[str, Any]:
     code, body, err = curl_get(url, timeout=15)
     if code != 200:
         return {"url": url, "http_status": code, "error": err, "promos": []}
-
-    text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", body, flags=re.S | re.I)
-    text = strip_tags(text)
-    snippets = re.findall(
-        r".{0,50}(?:code promo|avec le code)\s+[A-Z0-9_-]{3,20}.{0,110}",
-        text,
-        re.I,
-    )
-    seen_codes: dict[str, str] = {}
-    for snip in snippets:
-        clean = re.sub(r"\s+", " ", snip).strip()
-        mc = re.search(r"(?:code promo|avec le code)\s+([A-Z0-9_-]{3,20})", clean, re.I)
-        if not mc:
-            continue
-        promo_code = mc.group(1).upper()
-        if promo_code in {"TOPA", "TOPACHAT", "REMISE", "COUPON", "DANS", "SUR"}:
-            continue
-        if promo_code not in seen_codes:
-            seen_codes[promo_code] = clean
-
+    promos = extract_topachat_promos_from_html(body)
     return {
         "url": url,
         "http_status": 200,
-        "codes_found": len(seen_codes),
-        "promos": [{"code": k, "snippet": v} for k, v in seen_codes.items()],
+        "codes_found": len(promos),
+        "promos": promos,
     }
 
 
 def match_dealabs_component(title: str, comp: dict[str, Any]) -> bool:
     t = title.lower()
+    if "exclude_keywords" in comp:
+        for kw in comp.get("exclude_keywords") or []:
+            if _matches_exclude_keyword(t, str(kw)):
+                return False
+    else:
+        comp_name = comp.get("name", "").lower()
+        notes = comp.get("notes", "").lower()
+        if "b850" in comp_name and "micro-atx" in notes and re.search(r"\bb850m\b", t):
+            return False
+        if "non-rgb" in comp_name or "non-rgb" in notes:
+            if _matches_exclude_keyword(t, "rgb"):
+                return False
+
+    req_all = comp.get("dealabs_require_all")
+    if req_all:
+        for group in req_all:
+            if not any(term.lower() in t for term in group):
+                return False
+        return True
+
     kws = [k.lower() for k in comp.get("dealabs_keywords", [])]
     if not kws:
         return False
-    comp_name = comp.get("name", "").lower()
-    notes = comp.get("notes", "").lower()
-    if "b850" in comp_name and "micro-atx" in notes and re.search(r"\bb850m\b", t):
-        return False
-    if "non-rgb" in comp_name or "non-rgb" in notes:
-        cleaned = re.sub(r"non[\s-]*rgb|sans[\s-]*rgb", "", t)
-        if re.search(r"\brgb\b", cleaned):
-            return False
     if comp.get("category", "").lower() == "mémoire ram":
-        return "ddr5" in t and ("6000" in t or "cl30" in t or "cas 30" in t)
+        return "ddr5" in t and "6000" in t and ("cl30" in t or "cas 30" in t) and ("32" in t or "2x16" in t)
     return any(k in t for k in kws)
 
 
@@ -637,9 +987,12 @@ def fetch_dealabs_rss(
         results = list(pool.map(_get, feeds))
 
     cutoff = now - timedelta(hours=max_age_hours)
-    odr_pat = re.compile(r"\b(?:odr|remboursement|cashback|bundle|offert|jeu\s+offert)\b", re.I)
+    odr_pat = re.compile(
+        r"\b(?:odr|remboursement|cashback|bundle|offert|jeu\s+offert|rabatt|aktion)\b", re.I
+    )
     for url, code, body, err in results:
-        status_entry = {"url": url, "http_status": code, "matched": 0, "error": err}
+        region = "DE" if "mydealz.de" in url.lower() else "FR"
+        status_entry = {"url": url, "region": region, "http_status": code, "matched": 0, "error": err}
         feed_statuses.append(status_entry)
         if code != 200 or not body:
             continue
@@ -692,6 +1045,7 @@ def fetch_dealabs_rss(
                         "published_iso": pub_dt.isoformat() if pub_dt else None,
                         "age_hours": round((now - pub_dt).total_seconds() / 3600.0, 2) if pub_dt else None,
                         "is_odr_or_bundle": bool(odr_pat.search(title)),
+                        "feed_region": region,
                         "components": matched_comps,
                         "url": link,
                         "feed": url,
@@ -703,7 +1057,7 @@ def fetch_dealabs_rss(
 
 
 def fetch_one_target(
-    task: dict[str, Any], policy: dict[str, Any], now: datetime
+    task: dict[str, Any], policy: dict[str, Any], now: datetime, mode: str = "morning"
 ) -> dict[str, Any]:
     url = task["url"]
     kind = task["kind"]
@@ -722,7 +1076,19 @@ def fetch_one_target(
             "reliable_offers": [],
             "excluded_offers": [],
         }
-    if code != 200:
+    if kind == "alternate" and sku.get("alternate_retired") and code in (404, 410):
+        return {
+            "component": comp["name"],
+            "sku_label": sku["label"],
+            "source": "alternate.fr",
+            "url": url,
+            "http_status": code,
+            "timestamp_iso": now.isoformat(),
+            "retired_silent": True,
+            "reliable_offers": [],
+            "excluded_offers": [_retired_marker_offer("alternate.fr", "Alternate.fr", url, sku, now)],
+        }
+    if code != 200 or (err and code == 200):
         return {
             "component": comp["name"],
             "sku_label": sku["label"],
@@ -735,28 +1101,19 @@ def fetch_one_target(
         }
 
     if kind == "comparateur_gamer":
-        res = parse_comparateur_gamer(url, body, sku, comp, policy, now)
+        res = parse_comparateur_gamer(url, body, sku, comp, policy, now, mode=mode)
     elif kind == "alternate":
-        fallback = float(policy.get("default_shipping_eur", {}).get("Alternate.fr", 9.9))
+        fallback, _ = default_shipping_for("Alternate.fr", policy)
         res = parse_direct_jsonld(
             "alternate.fr", "Alternate.fr", url, body, sku, comp, policy, now, fallback
         )
     elif kind == "infomax":
-        fallback = float(policy.get("default_shipping_eur", {}).get("Infomax Paris", 11.9))
+        fallback, _ = default_shipping_for("Infomax Paris", policy)
         res = parse_direct_jsonld(
             "infomaxparis.com", "Infomax Paris", url, body, sku, comp, policy, now, fallback
         )
     elif kind == "compumsa":
         res = parse_compumsa(url, body, sku, comp, policy, now)
-    elif kind == "cybertek":
-        res = {
-            "source": "cybertek.fr",
-            "url": url,
-            "http_status": 200,
-            "note": "direct_200_parsed_via_cg_or_browse",
-            "reliable_offers": [],
-            "excluded_offers": [],
-        }
     else:
         res = {"source": kind, "url": url, "http_status": code, "reliable_offers": [], "excluded_offers": []}
 
@@ -765,29 +1122,53 @@ def fetch_one_target(
     return res
 
 
-def dedupe_freshness_wins(offers: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Keep the freshest offer for each (sku_label, merchant) pair."""
+def _is_eligible_offer(off: dict[str, Any]) -> bool:
+    return bool(off.get("in_stock", True)) and not off.get("exclude_reason")
+
+
+def dedupe_freshness_wins(
+    offers: list[dict[str, Any]], all_offers: list[dict[str, Any]] | None = None
+) -> list[dict[str, Any]]:
+    """Keep the freshest offer for each (sku_label, merchant) pair across ALL statuses.
+
+    If a fresher direct HTTP 200 check marks an item OutOfStock/retired/excluded,
+    it cancels any older cached in-stock offer from Comparateur-Gamer.
+    """
+    pool = all_offers if all_offers is not None else offers
     best: dict[tuple[str, str], dict[str, Any]] = {}
-    for off in offers:
+    for off in pool:
         key = (off["sku_label"], off["merchant"].lower())
         existing = best.get(key)
         if not existing:
             best[key] = off
             continue
-        t_new = off.get("source_timestamp") or ""
-        t_old = existing.get("source_timestamp") or ""
-        if t_new > t_old:
+        dt_new = parse_iso_dt(off.get("source_timestamp"))
+        dt_old = parse_iso_dt(existing.get("source_timestamp"))
+        if dt_new > dt_old:
             best[key] = off
-        elif t_new == t_old and off["total_eur"] < existing["total_eur"]:
-            best[key] = off
-    return list(best.values())
+        elif dt_new == dt_old:
+            new_ok = _is_eligible_offer(off)
+            old_ok = _is_eligible_offer(existing)
+            if new_ok and not old_ok:
+                best[key] = off
+            elif new_ok == old_ok and float(off.get("total_eur", 0)) < float(existing.get("total_eur", 0)):
+                best[key] = off
+    return [o for o in best.values() if _is_eligible_offer(o)]
+
+
+def _first_sku_url(sku: dict[str, Any]) -> str:
+    for k in ("comparateur_gamer", "alternate", "infomax", "compumsa", "idealo", "cybertek"):
+        if sku.get(k):
+            return str(sku[k])
+    return ""
 
 
 def build_variants_summary(
     primary_offers: list[dict[str, Any]], comp: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    """Compute best reliable offer per tracked SKU variant for side-by-side comparison."""
-    sku_meta = {s["label"]: s for s in comp.get("tracked_skus", [])}
+    """Compute best reliable offer per tracked SKU variant, plus out-of-stock tracked variants."""
+    sku_list = comp.get("tracked_skus", [])
+    sku_meta = {s["label"]: s for s in sku_list}
     by_sku: dict[str, list[dict[str, Any]]] = {}
     for off in primary_offers:
         by_sku.setdefault(off["sku_label"], []).append(off)
@@ -803,6 +1184,7 @@ def build_variants_summary(
                 "sku_label": label,
                 "ean": meta.get("ean") or best.get("ean"),
                 "keepa_asin": meta.get("keepa_asin") or best.get("keepa_asin"),
+                "in_stock": True,
                 "best_total_eur": best["total_eur"],
                 "price_eur": best["price_eur"],
                 "shipping_eur": best["shipping_eur"],
@@ -814,43 +1196,114 @@ def build_variants_summary(
                 "in_stock_merchants_count": len(merchants),
             }
         )
+
     rows.sort(key=lambda r: r["best_total_eur"])
     cheapest = rows[0]["best_total_eur"] if rows else 0.0
     for r in rows:
         r["delta_vs_cheapest_eur"] = round(r["best_total_eur"] - cheapest, 2)
+
+    seen_labels = set(by_sku.keys())
+    for sku in sku_list:
+        if sku.get("reference_only") or sku["label"] in seen_labels:
+            continue
+        rows.append(
+            {
+                "sku_label": sku["label"],
+                "ean": sku.get("ean"),
+                "keepa_asin": sku.get("keepa_asin"),
+                "in_stock": False,
+                "best_total_eur": None,
+                "price_eur": None,
+                "shipping_eur": None,
+                "merchant": "—",
+                "source": "—",
+                "url": _first_sku_url(sku),
+                "stock_tier": "out_of_stock",
+                "stock_text": "Rupture",
+                "in_stock_merchants_count": 0,
+                "delta_vs_cheapest_eur": None,
+            }
+        )
     return rows
 
 
-def parse_promo_rules(raw_rules: list[str] | None) -> dict[str, list[tuple[float, float]]]:
-    """Parse repeatable --promo-rule 'Merchant:min1:pct1,min2:pct2' strings."""
-    parsed: dict[str, list[tuple[float, float]]] = {}
+def parse_promo_rules(raw_rules: list[str] | None) -> dict[str, list[dict[str, Any]]]:
+    """Parse repeatable --promo-rule specs supporting:
+    - Percentage: 'TopAchat:0:5,500:6,1000:7'
+    - Capped %:   'TopAchat:1000:7%:max100'
+    - Fixed EUR:  'TopAchat:500:-40EUR' or 'TopAchat:500:-40€'
+    """
+    parsed: dict[str, list[dict[str, Any]]] = {}
     for raw in raw_rules or []:
         if ":" not in raw:
             continue
         merchant_raw, tiers_str = raw.split(":", 1)
         merchant = normalize_merchant(merchant_raw)
-        tiers: list[tuple[float, float]] = []
+        tiers: list[dict[str, Any]] = []
         for chunk in tiers_str.split(","):
-            parts = chunk.strip().split(":")
-            if len(parts) != 2:
+            parts = [p.strip() for p in chunk.strip().split(":") if p.strip()]
+            if len(parts) < 2:
                 continue
             try:
-                tiers.append((float(parts[0]), float(parts[1])))
+                min_eur = float(parts[0])
             except ValueError:
                 continue
+            disc_raw = parts[1].replace(" ", "")
+            max_cap: float | None = None
+            for extra in parts[2:]:
+                mc = re.match(r"^max(\d+(?:[.,]\d+)?)$", extra.lower())
+                if mc:
+                    max_cap = float(mc.group(1).replace(",", "."))
+
+            if re.match(r"^-\d+(?:[.,]\d+)?(?:eur|€)$", disc_raw.lower()):
+                val = float(re.sub(r"[^0-9.,]", "", disc_raw).replace(",", "."))
+                tiers.append({"min_eur": min_eur, "type": "fixed", "value": val, "max_eur": max_cap})
+            else:
+                val_str = disc_raw.rstrip("%").replace(",", ".")
+                try:
+                    pct = float(val_str)
+                except ValueError:
+                    continue
+                tiers.append({"min_eur": min_eur, "type": "pct", "value": pct, "max_eur": max_cap})
+
         if tiers:
-            tiers.sort(key=lambda x: x[0])
+            tiers.sort(key=lambda x: x["min_eur"])
             parsed[merchant.lower()] = tiers
     return parsed
+
+
+def _apply_promo_tiers(sum_products: float, tiers: list[dict[str, Any]]) -> tuple[float, float, str]:
+    active = None
+    for tier in tiers:
+        if sum_products >= tier["min_eur"]:
+            active = tier
+    if not active:
+        return 0.0, 0.0, ""
+    if active["type"] == "fixed":
+        disc = min(sum_products, float(active["value"]))
+        if active.get("max_eur") is not None:
+            disc = min(disc, float(active["max_eur"]))
+        return 0.0, round(disc, 2), f"-{disc:.0f} €"
+    pct = float(active["value"])
+    disc = sum_products * (pct / 100.0)
+    cap_txt = ""
+    if active.get("max_eur") is not None:
+        if disc > float(active["max_eur"]):
+            disc = float(active["max_eur"])
+            cap_txt = f" plaf. {disc:.0f} €"
+    return pct, round(disc, 2), f"-{pct:.0f}%{cap_txt}"
 
 
 def compute_cart_scenarios(
     components_data: dict[str, dict[str, Any]],
     mandatory_names: list[str],
-    promo_rules: dict[str, list[tuple[float, float]]] | None = None,
+    promo_rules: dict[str, list[dict[str, Any]]] | None = None,
+    targets_by_comp: dict[str, float] | None = None,
+    bundle_min_saving_pct: float = 10.0,
 ) -> list[dict[str, Any]]:
-    """Compare combining >= 2 mandatory components at a single merchant vs best individual totals."""
+    """Compare best subset (>= 2 mandatory items) per merchant vs best individual totals & targets."""
     promo_rules = promo_rules or {}
+    targets_by_comp = targets_by_comp or {}
     by_merchant: dict[str, dict[str, dict[str, Any]]] = {}
     best_individual: dict[str, dict[str, Any]] = {}
 
@@ -870,29 +1323,44 @@ def compute_cart_scenarios(
     for merchant, items in by_merchant.items():
         if len(items) < 2:
             continue
-        names = sorted(items.keys())
-        sum_products = sum(items[n]["price_eur"] for n in names)
-        single_shipping = max(items[n]["shipping_eur"] for n in names)
-        cart_total = round(sum_products + single_shipping, 2)
-        ind_total = round(sum(best_individual[n]["total_eur"] for n in names), 2)
-        diff = round(cart_total - ind_total, 2)
-        diff_pct = round((diff / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
-
+        ranked_names = sorted(
+            items.keys(),
+            key=lambda n: (items[n]["price_eur"] - best_individual[n]["total_eur"], n),
+        )
         tiers = promo_rules.get(merchant.lower(), [])
-        promo_pct = 0.0
-        for min_eur, pct in tiers:
-            if sum_products >= min_eur:
-                promo_pct = pct
-        promo_discount = round(sum_products * (promo_pct / 100.0), 2) if promo_pct > 0 else 0.0
-        net_cart_total = round(cart_total - promo_discount, 2)
-        net_delta = round(net_cart_total - ind_total, 2)
-        net_delta_pct = round((net_delta / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
+        best_sc: dict[str, Any] | None = None
 
-        scenarios.append(
-            {
+        for k in range(2, len(ranked_names) + 1):
+            subset = sorted(ranked_names[:k])
+            sum_products = sum(items[n]["price_eur"] for n in subset)
+            single_shipping = max(items[n]["shipping_eur"] for n in subset)
+            cart_total = round(sum_products + single_shipping, 2)
+            ind_total = round(sum(best_individual[n]["total_eur"] for n in subset), 2)
+            diff = round(cart_total - ind_total, 2)
+            diff_pct = round((diff / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
+
+            promo_pct, promo_discount, promo_label = _apply_promo_tiers(sum_products, tiers)
+            net_cart_total = round(cart_total - promo_discount, 2)
+            net_delta = round(net_cart_total - ind_total, 2)
+            net_delta_pct = round((net_delta / ind_total) * 100.0, 2) if ind_total > 0 else 0.0
+
+            all_have_targets = all(targets_by_comp.get(n) is not None for n in subset)
+            target_sum = round(sum(float(targets_by_comp[n]) for n in subset), 2) if all_have_targets else 0.0
+            saving_vs_targets = round(target_sum - net_cart_total, 2) if all_have_targets else None
+            saving_vs_targets_pct = (
+                round((saving_vs_targets / target_sum) * 100.0, 2)
+                if (all_have_targets and target_sum > 0 and saving_vs_targets is not None)
+                else None
+            )
+            is_exceptional = bool(
+                saving_vs_targets_pct is not None and saving_vs_targets_pct >= bundle_min_saving_pct
+            )
+            sample_url = items[subset[0]].get("outbound_url") or items[subset[0]].get("url") or ""
+
+            sc = {
                 "merchant": merchant,
-                "item_count": len(names),
-                "components": names,
+                "item_count": len(subset),
+                "components": subset,
                 "cart_products_eur": round(sum_products, 2),
                 "single_shipping_eur": round(single_shipping, 2),
                 "cart_total_eur": cart_total,
@@ -901,29 +1369,43 @@ def compute_cart_scenarios(
                 "delta_pct": diff_pct,
                 "promo_pct": promo_pct,
                 "promo_discount_eur": promo_discount,
+                "promo_label": promo_label,
                 "net_cart_total_eur": net_cart_total,
                 "net_delta_eur": net_delta,
                 "net_delta_pct": net_delta_pct,
+                "target_sum_eur": target_sum if all_have_targets else None,
+                "saving_vs_targets_eur": saving_vs_targets,
+                "saving_vs_targets_pct": saving_vs_targets_pct,
+                "is_exceptional_bundle": is_exceptional,
                 "is_cheaper": net_delta < 0,
+                "url": sample_url,
             }
-        )
+            if best_sc is None or (sc["net_delta_eur"], -sc["item_count"]) < (
+                best_sc["net_delta_eur"],
+                -best_sc["item_count"],
+            ):
+                best_sc = sc
+
+        if best_sc is not None:
+            scenarios.append(best_sc)
 
     scenarios.sort(key=lambda s: (s["net_delta_eur"], -s["item_count"]))
     return scenarios[:8]
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Fetch live PC component prices (Level 1 + promos + Dealabs).")
+    parser = argparse.ArgumentParser(description="Fetch live PC component prices (Level 1 + promos + Dealabs/MyDealz).")
     parser.add_argument("--config", default="components.json")
-    parser.add_argument("--mode", choices=["morning", "evening"], default="morning")
+    parser.add_argument("--mode", choices=["morning", "midday", "evening"], default="morning")
     parser.add_argument("--out", required=True)
     parser.add_argument("--include-dealabs", action="store_true")
+    parser.add_argument("--dealabs-max-age", type=int, default=None)
     parser.add_argument("--include-promos", action="store_true")
     parser.add_argument(
         "--promo-rule",
         action="append",
         default=[],
-        help="Optional tiered promo simulation e.g. 'TopAchat:0:5,500:6,1000:7'",
+        help="Optional tiered promo simulation e.g. 'TopAchat:0:5,500:6,1000:7' or 'TopAchat:500:-40EUR'",
     )
     parser.add_argument("--max-workers", type=int, default=8)
     args = parser.parse_args()
@@ -933,20 +1415,21 @@ def main() -> int:
     policy = cfg.get("merchants_policy", {})
     rules = cfg.get("pricing_rules", {})
     crit_max_merchants = int(rules.get("critical_stock_max_merchants", 1))
+    bundle_min_saving_pct = float(rules.get("bundle_min_saving_pct", 10))
     promo_rules = parse_promo_rules(args.promo_rule)
 
     tasks: list[dict[str, Any]] = []
     watching_components = [c for c in cfg["components"] if c.get("status", "watching") == "watching"]
     for comp in watching_components:
         for sku in comp.get("tracked_skus", []):
-            for kind in ("comparateur_gamer", "alternate", "infomax", "compumsa", "cybertek"):
+            for kind in ("comparateur_gamer", "alternate", "infomax", "compumsa"):
                 u = sku.get(kind)
                 if u:
                     tasks.append({"component": comp, "sku": sku, "kind": kind, "url": u})
 
     raw_results: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.max_workers) as pool:
-        futs = [pool.submit(fetch_one_target, t, policy, now) for t in tasks]
+        futs = [pool.submit(fetch_one_target, t, policy, now, args.mode) for t in tasks]
         for fut in concurrent.futures.as_completed(futs):
             raw_results.append(fut.result())
 
@@ -963,9 +1446,12 @@ def main() -> int:
         all_reliable: list[dict[str, Any]] = []
         all_excluded: list[dict[str, Any]] = []
         source_log: list[dict[str, Any]] = []
+        stale_cg_count = 0
         for r in comp_results:
             all_reliable.extend(r.get("reliable_offers", []))
             all_excluded.extend(r.get("excluded_offers", []))
+            if r.get("stale_morning_cg"):
+                stale_cg_count += 1
             source_log.append(
                 {
                     "source": r["source"],
@@ -977,13 +1463,15 @@ def main() -> int:
                     "age_hours": r.get("age_hours"),
                     "skipped_antibot": r.get("skipped_antibot", False),
                     "retired_silent": r.get("retired_silent", False),
+                    "stale_morning_cg": r.get("stale_morning_cg", False),
                     "error": r.get("error"),
                     "reliable_count": len(r.get("reliable_offers", [])),
                     "excluded_count": len(r.get("excluded_offers", [])),
                 }
             )
 
-        deduped = dedupe_freshness_wins(all_reliable)
+        non_stale_excluded = [o for o in all_excluded if o.get("exclude_reason") != "stale_morning_cg"]
+        deduped = dedupe_freshness_wins(all_reliable, all_offers=all_reliable + non_stale_excluded)
         primary = sorted([o for o in deduped if not o.get("reference_only")], key=lambda o: o["total_eur"])
         reference = sorted([o for o in deduped if o.get("reference_only")], key=lambda o: o["total_eur"])
 
@@ -991,7 +1479,16 @@ def main() -> int:
         top3 = [o["total_eur"] for o in primary[:3]]
         median_top3 = round(statistics.median(top3), 2) if top3 else None
         best_offer = primary[0] if primary else None
+        immediate_offers = [o for o in primary if o.get("stock_tier", "immediate") == "immediate"]
+        best_immediate_offer = immediate_offers[0] if immediate_offers else None
         v_summary = build_variants_summary(primary, comp)
+
+        if args.mode in ("midday", "evening") and stale_cg_count > 0 and len(unique_merchants) <= crit_max_merchants:
+            merch_count: int | None = None
+            is_critical = False
+        else:
+            merch_count = len(unique_merchants)
+            is_critical = merch_count <= crit_max_merchants
 
         variants_snapshot["components"][name] = {
             "category": comp["category"],
@@ -1000,26 +1497,59 @@ def main() -> int:
             "variants": v_summary,
         }
 
+        excluded_sorted = sorted(
+            all_excluded,
+            key=lambda o: (o.get("exclude_reason", ""), o.get("merchant", ""), o.get("sku_label", ""), o.get("total_eur", 0)),
+        )
+
         comp_map[name] = {
             "category": comp["category"],
             "optional": bool(comp.get("optional", False)),
             "buy_group": comp.get("buy_group", "passif"),
             "target_price_eur": comp.get("target_price_eur"),
             "best_offer": best_offer,
+            "best_immediate_offer": best_immediate_offer,
             "second_offer": primary[1] if len(primary) >= 2 else None,
             "variants_summary": v_summary,
             "offers_primary": primary,
             "offers_reference": reference,
             "reliable_merchants": unique_merchants,
-            "reliable_in_stock_count": len(unique_merchants),
-            "critical_stock": len(unique_merchants) <= crit_max_merchants,
+            "reliable_in_stock_count": merch_count,
+            "stale_morning_cg_count": stale_cg_count,
+            "critical_stock": is_critical,
             "median_top3_eur": median_top3,
-            "excluded_offers_sample": all_excluded[:15],
+            "excluded_offers_sample": excluded_sorted[:15],
             "sources": sorted(source_log, key=lambda s: (s["source"], s["sku_label"])),
         }
 
-    mandatory_names = [c["name"] for c in watching_components if not c.get("optional", False)]
-    cart_scenarios = compute_cart_scenarios(comp_map, mandatory_names, promo_rules=promo_rules)
+    mandatory_comps = [c for c in watching_components if not c.get("optional", False)]
+    mandatory_names = [c["name"] for c in mandatory_comps]
+    targets_by_comp = {c["name"]: float(c["target_price_eur"]) for c in mandatory_comps}
+    cart_scenarios = compute_cart_scenarios(
+        comp_map,
+        mandatory_names,
+        promo_rules=promo_rules,
+        targets_by_comp=targets_by_comp,
+        bundle_min_saving_pct=bundle_min_saving_pct,
+    )
+
+    auto_bundle_offer = None
+    exceptional = [s for s in cart_scenarios if s.get("is_exceptional_bundle")]
+    if exceptional:
+        b = exceptional[0]
+        promo_txt = f" ({b['promo_label']})" if b.get("promo_label") else ""
+        auto_bundle_offer = {
+            "merchant": b["merchant"],
+            "saving_pct": b["saving_vs_targets_pct"],
+            "net_cart_total_eur": b["net_cart_total_eur"],
+            "target_sum_eur": b["target_sum_eur"],
+            "url": b.get("url", ""),
+            "description": (
+                f"Panier {b['merchant']} ({b['item_count']} pièces : {', '.join(b['components'])}) "
+                f"à {b['net_cart_total_eur']:.2f} €{promo_txt} soit -{b['saving_vs_targets_pct']:.1f} % "
+                f"vs cibles cumulées ({b['target_sum_eur']:.0f} €)."
+            ),
+        }
 
     promos = None
     if args.include_promos:
@@ -1029,10 +1559,10 @@ def main() -> int:
 
     dealabs = None
     if args.include_dealabs:
-        max_age = 24 if args.mode == "morning" else 12
-        dealabs = fetch_dealabs_rss(
-            cfg.get("dealabs_rss_feeds", []), cfg["components"], policy, max_age, now
-        )
+        default_max_age = 24 if args.mode == "morning" else (6 if args.mode == "midday" else 12)
+        max_age = args.dealabs_max_age if args.dealabs_max_age is not None else default_max_age
+        feeds = list(cfg.get("dealabs_rss_feeds", [])) + list(cfg.get("mydealz_rss_feeds", []))
+        dealabs = fetch_dealabs_rss(feeds, cfg["components"], policy, max_age, now)
 
     ph_errors = [
         {
@@ -1047,12 +1577,14 @@ def main() -> int:
     ]
     antibot_count = sum(1 for r in raw_results if r.get("skipped_antibot"))
     retired_count = sum(1 for r in raw_results if r.get("retired_silent"))
+    stale_cg_total = sum(1 for r in raw_results if r.get("stale_morning_cg"))
     ok_count = len(raw_results) - antibot_count - retired_count - len(ph_errors)
     parser_health = {
         "total_targets": len(raw_results),
         "ok_count": ok_count,
         "antibot_skipped": antibot_count,
         "retired_silent": retired_count,
+        "stale_morning_cg": stale_cg_total,
         "error_count": len(ph_errors),
         "errors": ph_errors,
     }
@@ -1064,6 +1596,7 @@ def main() -> int:
         "components": comp_map,
         "variants_snapshot": variants_snapshot,
         "cart_scenarios": cart_scenarios,
+        "auto_bundle_offer": auto_bundle_offer,
         "parser_health": parser_health,
         "promos": promos,
         "dealabs": dealabs,
@@ -1074,35 +1607,46 @@ def main() -> int:
     out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(f"=== Veille Live Fetch ({args.mode}) @ {now.strftime('%Y-%m-%d %H:%M:%S %Z')} ===")
+    stale_txt = f" · {stale_cg_total} CG matin ignoré(s)" if stale_cg_total else ""
     print(
         f"=== Santé parsers : {ok_count}/{len(raw_results)} OK · "
-        f"{antibot_count} anti-bot · {retired_count} retiré(s) · {len(ph_errors)} erreur(s) ==="
+        f"{antibot_count} anti-bot · {retired_count} retiré(s){stale_txt} · {len(ph_errors)} erreur(s) ==="
     )
     for name in [c["name"] for c in watching_components]:
         info = comp_map[name]
         best = info["best_offer"]
         if best:
             crit = " [STOCK CRITIQUE]" if info["critical_stock"] else ""
+            mc_txt = f"{info['reliable_in_stock_count']} marchand(s)" if info["reliable_in_stock_count"] is not None else "nb marchands non rafraîchi"
             print(
                 f"- {name}: {best['total_eur']:.2f} € ({best['merchant']}, {best['sku_label']}, "
-                f"{best['source']}, {info['reliable_in_stock_count']} marchand(s)){crit}"
+                f"{best['source']}, {mc_txt}){crit}"
             )
+            imm = info.get("best_immediate_offer")
+            if best.get("stock_tier") == "supplier" and imm:
+                print(
+                    f"    ↳ Stock immédiat : {imm['total_eur']:.2f} € ({imm['merchant']}, {imm['sku_label']})"
+                )
         else:
-            print(f"- {name}: AUCUNE OFFRE FIABLE EN STOCK")
-        errs = [s for s in info["sources"] if s.get("error")]
-        for e in errs:
+            print(f"- {name}: AUCUNE OFFRE FRAÎCHE FIABLE EN STOCK")
+        for e in [s for s in info["sources"] if s.get("error")]:
             print(f"    ! ERR {e['source']} ({e['sku_label']}): HTTP {e['http_status']} {e['error']}")
-        skips = [s for s in info["sources"] if s.get("skipped_antibot")]
-        for sk in skips:
+        for sk in [s for s in info["sources"] if s.get("skipped_antibot")]:
             print(f"    ~ ANTIBOT {sk['source']} ({sk['sku_label']}): HTTP {sk['http_status']} (ignoré)")
 
+    if auto_bundle_offer:
+        print(f"=== OFFRE GROUPÉE EXCEPTIONNELLE : {auto_bundle_offer['description']} ===")
     if cart_scenarios:
         cheaper = [s for s in cart_scenarios if s["is_cheaper"]]
         print(f"=== Paniers multi-pièces même marchand ({len(cart_scenarios)} scénario(s), {len(cheaper)} gagnant(s)) ===")
         for sc in cart_scenarios[:5]:
-            promo_txt = f" [promo -{sc['promo_pct']:.0f}% => {sc['net_cart_total_eur']:.2f} €, Δ {sc['net_delta_eur']:+.2f} €]" if sc["promo_pct"] > 0 else ""
+            promo_txt = (
+                f" [promo {sc['promo_label']} => {sc['net_cart_total_eur']:.2f} €, Δ {sc['net_delta_eur']:+.2f} €]"
+                if sc.get("promo_discount_eur", 0) > 0
+                else ""
+            )
             print(
-                f"  * {sc['merchant']} ({sc['item_count']} pièces): {sc['cart_total_eur']:.2f} € "
+                f"  * {sc['merchant']} ({sc['item_count']} pièces : {', '.join(sc['components'])}): {sc['cart_total_eur']:.2f} € "
                 f"vs {sc['best_individual_total_eur']:.2f} € (Δ {sc['delta_eur']:+.2f} €, {sc['delta_pct']:+.2f}%){promo_txt}"
             )
     if promos:
@@ -1110,10 +1654,11 @@ def main() -> int:
         for p in promos.get("promos", [])[:6]:
             print(f"  * {p['code']}: {p['snippet'][:120]}")
     if dealabs:
-        print(f"=== Dealabs RSS (< {dealabs['max_age_hours']}h): {len(dealabs['matches'])} match(es) ===")
+        print(f"=== Dealabs FR + MyDealz DE RSS (< {dealabs['max_age_hours']}h): {len(dealabs['matches'])} match(es) ===")
         for m in dealabs["matches"][:8]:
             odr_tag = " [ODR/BUNDLE]" if m.get("is_odr_or_bundle") else ""
-            print(f"  * [{','.join(m['components'])}]{odr_tag} {m['title']} — {m['merchant']} {m['price_raw']}")
+            reg_tag = f"[{m.get('feed_region', 'FR')}]"
+            print(f"  * {reg_tag}[{','.join(m['components'])}]{odr_tag} {m['title']} — {m['merchant']} {m['price_raw']}")
 
     print(f"JSON écrit: {out_path}")
     return 0

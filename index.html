@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Veille Prix PC — Tableau de bord</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script src="./assets/chart.umd.min.js"></script>
   <style>
     :root {
       --bg: #0b1120;
@@ -33,7 +33,7 @@
       min-height: 100vh;
     }
     .wrap {
-      max-width: 1140px;
+      max-width: 1160px;
       margin: 0 auto;
       padding: 24px 16px 48px;
     }
@@ -78,6 +78,11 @@
       background: var(--blue-bg);
       border-color: rgba(56, 189, 248, 0.35);
       color: #bae6fd;
+    }
+    .banner.warn {
+      background: var(--amber-bg);
+      border-color: rgba(245, 158, 11, 0.45);
+      color: #fde68a;
     }
     .banner code {
       background: rgba(15, 23, 42, 0.7);
@@ -137,10 +142,31 @@
       font-weight: 700;
       color: #f8fafc;
     }
+    .card-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .card-head h2 { margin: 0; }
     .chart-box {
       position: relative;
       height: 270px;
       width: 100%;
+    }
+    .chart-fallback {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 16px;
     }
     .comp-pills {
       display: flex;
@@ -184,6 +210,7 @@
       user-select: none;
     }
     th.no-sort { cursor: default; }
+    th.sorted { color: var(--blue); }
     th.num, td.num { text-align: right; }
     td {
       padding: 11px 8px;
@@ -191,8 +218,10 @@
       vertical-align: top;
     }
     tr:hover td { background: rgba(30, 41, 59, 0.35); }
+    tr.oos-row td { opacity: 0.55; }
     .name { font-weight: 700; color: #f8fafc; }
     .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .odr-note { font-size: 10.5px; color: #4ade80; font-weight: 700; margin-top: 2px; }
     .quick-links {
       display: flex;
       flex-wrap: wrap;
@@ -230,6 +259,7 @@
     .b-watch { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.3); }
     .b-wait { background: rgba(148, 163, 184, 0.14); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.2); }
     .b-crit { background: var(--red-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.35); margin-top: 4px; }
+    .b-oos { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.25); }
     .b-ret-ok { background: var(--green-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); margin-top: 4px; }
     .b-ret-warn { background: var(--amber-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.35); margin-top: 4px; }
     .b-switch { background: rgba(129, 140, 248, 0.16); color: #c7d2fe; border: 1px solid rgba(129, 140, 248, 0.35); margin-top: 4px; }
@@ -254,6 +284,30 @@
     .delta-up { color: #f87171; font-weight: 600; font-size: 11px; }
     .delta-down { color: #4ade80; font-weight: 600; font-size: 11px; }
     .delta-flat { color: var(--muted); font-size: 11px; }
+    .sim-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 12px;
+      font-size: 12.5px;
+    }
+    .sim-controls select, .sim-controls input {
+      background: var(--surface);
+      border: 1px solid #334155;
+      color: var(--text);
+      padding: 6px 10px;
+      border-radius: 7px;
+      font-size: 12.5px;
+    }
+    .sim-result {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 12.5px;
+      line-height: 1.55;
+    }
     .strategy-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -289,18 +343,28 @@
     </header>
 
     <div class="banner" id="errorBanner"></div>
+    <div class="banner warn" id="noyauBanner"></div>
 
     <section class="kpis" id="kpis"></section>
+
+    <div class="card-head" style="margin-bottom:10px;">
+      <div class="subtitle" style="font-weight:600;color:#cbd5e1;">Période des graphiques</div>
+      <div class="comp-pills" id="rangePills" style="margin-bottom:0;">
+        <button class="pill-btn" data-range="7">7j</button>
+        <button class="pill-btn active" data-range="30">30j</button>
+        <button class="pill-btn" data-range="0">Tout</button>
+      </div>
+    </div>
 
     <section class="grid-2">
       <div class="card" style="margin-bottom:0;">
         <h2>Coût total obligatoire vs cible cumulée</h2>
-        <div class="chart-box"><canvas id="totalChart"></canvas></div>
+        <div class="chart-box" id="totalChartBox"><canvas id="totalChart"></canvas></div>
       </div>
       <div class="card" style="margin-bottom:0;">
         <h2 id="compChartTitle">Évolution par composant</h2>
         <div class="comp-pills" id="compPills"></div>
-        <div class="chart-box" style="height:225px;"><canvas id="compChart"></canvas></div>
+        <div class="chart-box" id="compChartBox" style="height:225px;"><canvas id="compChart"></canvas></div>
       </div>
     </section>
 
@@ -312,13 +376,13 @@
         <table>
           <thead>
             <tr>
-              <th data-sort="name">Composant</th>
-              <th data-sort="group">Lot</th>
-              <th class="num" data-sort="total">Prix TTC livré</th>
-              <th class="num" data-sort="target">Cible</th>
-              <th class="num" data-sort="gapPct">Écart cible</th>
-              <th class="num" data-sort="avg30">Moy. 30j / Min</th>
-              <th data-sort="status">Statut</th>
+              <th data-sort="name">Composant <span class="sort-ind"></span></th>
+              <th data-sort="group">Lot <span class="sort-ind"></span></th>
+              <th class="num" data-sort="total">Prix TTC livré <span class="sort-ind"></span></th>
+              <th class="num" data-sort="target">Cible <span class="sort-ind"></span></th>
+              <th class="num" data-sort="gapPct">Écart cible <span class="sort-ind"></span></th>
+              <th class="num" data-sort="avg30">Moy. 30j / Min <span class="sort-ind"></span></th>
+              <th data-sort="statusRank">Statut <span class="sort-ind"></span></th>
               <th class="no-sort">Lien</th>
             </tr>
           </thead>
@@ -328,8 +392,8 @@
     </section>
 
     <section class="card" id="variantsCard" style="display:none;">
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:10px;">
-        <h2 style="margin:0;">Comparatif des variantes du jour</h2>
+      <div class="card-head">
+        <h2>Comparatif des variantes du jour</h2>
         <div class="subtitle" id="variantsMeta"></div>
       </div>
       <div class="comp-pills" id="variantPills"></div>
@@ -350,6 +414,24 @@
       </div>
     </section>
 
+    <section class="card" id="simCard" style="display:none;">
+      <h2>Simulateur panier groupé &amp; code promo</h2>
+      <div class="sim-controls">
+        <label>Marchand :
+          <select id="simMerchant"></select>
+        </label>
+        <label>Remise :
+          <input id="simValue" type="number" min="0" step="0.5" value="5" style="width:82px;" />
+        </label>
+        <select id="simUnit">
+          <option value="pct">%</option>
+          <option value="eur">€</option>
+        </select>
+        <span class="subtitle">Basé sur les variantes en stock de <code>variants_latest.json</code> (port unique max).</span>
+      </div>
+      <div class="sim-result" id="simResult"></div>
+    </section>
+
     <section class="card">
       <h2>Stratégie d'achat échelonné &amp; filets de sécurité</h2>
       <div class="strategy-grid">
@@ -368,18 +450,20 @@
       </div>
     </section>
 
-    <footer id="footerNote">Données issues de <code>components.json</code>, <code>price_history.csv</code> et <code>variants_latest.json</code> (avec sauvegarde hors-ligne intégrée).</footer>
+    <footer id="footerNote">Données issues de <code>components.json</code>, <code>price_history.csv</code>, <code>variants_latest.json</code> et <code>last_run_state.json</code> (100 % hors-ligne avec Chart.js local et sauvegarde embarquée).</footer>
   </div>
 
   <!-- VEILLE_EMBED_START -->
-  <script id="veille-embed-data">window.__VEILLE_EMBED__ = {"generated_date":"2026-12-31","components":{"currency":"EUR","region":"FR","dashboard_url":null,"pricing_rules":{"auto_update_targets":false,"window_days":30,"target_discount_pct":8,"min_days_for_rolling_avg":7,"watch_margin_pct":7,"watch_drop_7d_pct":3,"critical_stock_max_merchants":1,"critical_stock_max_units":5,"bundle_min_saving_pct":10},"merchants_policy":{"min_trustpilot":3.5,"trustpilot_exempt_merchants":["Amazon.fr","Amazon.de","Amazon.es","Amazon.it"],"excluded_substrings":["getgoods","pearl","aliexpress","temu","wish","rakuten","kaufland","joybuy","backmarket","reconditionn","occasion","marketplace"],"eu_trusted_merchants":["Amazon.de","Amazon.es","Amazon.it","Proshop.fr","Caseking.de","Alternate.fr","Galaxus.fr","Compumsa","PCcomponentes"],"default_shipping_eur":{"Alternate.fr":9.9,"Infomax Paris":11.9,"Compumsa.eu":6.45,"Amazon.fr":0.0,"Top Achat":6.95,"TopAchat":6.95,"LDLC":6.95,"Materiel.net":6.95,"Cybertek":0.0,"Grosbill":6.99,"PCcomponentes":0.0,"RueDuCommerce":0.0,"Fnac":0.0,"Darty":0.0,"Cdiscount":4.99}},"dealabs_rss_feeds":["https://www.dealabs.com/rss/groupe/informatique","https://www.dealabs.com/rss/groupe/cartes-graphiques","https://www.dealabs.com/rss/groupe/processeurs","https://www.dealabs.com/rss/groupe/cartes-meres","https://www.dealabs.com/rss/groupe/ram","https://www.dealabs.com/rss/groupe/boitiers-pc","https://www.dealabs.com/rss/groupe/ssd","https://www.dealabs.com/rss/groupe/watercooling"],"promo_pages":{"topachat":"https://www.topachat.com/bon-plan"},"active_odr":[],"already_owned":["SSD M.2 1 To actuel"],"components":[{"name":"Thermaltake The Tower 600 - Bumblebee","category":"Boîtier","status":"watching","purchased":null,"buy_group":"passif","alternatives":[],"optional":false,"market_avg_30d_eur":191,"historical_low_eur":186.8,"target_price_eur":165,"max_price_eur":null,"notes":"Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris.","dealabs_keywords":["tower 600","bumblebee"],"tracked_skus":[{"label":"CA-1Z1-00M4WN-00 (Jaune/Noir)","ean":"4711475648562","mpn":"CA-1Z1-00M4WN-00","keepa_asin":"B0DT4NN3R7","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/thermaltake-the-tower-600-yellow-4711475648562","alternate":"https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795","idealo":"https://www.idealo.fr/prix/206039534/thermaltake-the-tower-600-bumblebee.html"}]},{"name":"AMD Ryzen 7 9800X3D","category":"Processeur","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":[],"optional":false,"market_avg_30d_eur":451,"historical_low_eur":408.9,"target_price_eur":395,"max_price_eur":null,"notes":"Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray.","dealabs_keywords":["9800x3d"],"tracked_skus":[{"label":"Boxed (boîte / sans ventirad)","ean":"730143315289","mpn":"100-100001084WOF","keepa_asin":"B0DKFMSMYK","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289","alternate":"https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605","compumsa":"https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314","idealo":"https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html"},{"label":"Tray (référence uniquement)","ean":"8592978592660","mpn":"100-000001084","reference_only":true,"comparateur_gamer":"https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-5-2ghz-104mo-am5-tray-8592978592660"}]},{"name":"Carte mère ATX B850 WiFi","category":"Carte mère","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":["MSI MAG B850 Tomahawk MAX WiFi","ASUS TUF Gaming B850-Plus WiFi"],"optional":false,"market_avg_30d_eur":213,"historical_low_eur":212.75,"target_price_eur":185,"max_price_eur":null,"notes":"Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M).","dealabs_keywords":["b850","tuf gaming b850","b850 tomahawk"],"tracked_skus":[{"label":"ASUS TUF Gaming B850-Plus WiFi (ATX)","ean":"4711387781609","mpn":"TUF GAMING B850-PLUS WIFI","keepa_asin":"B0DP5DQPRC","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609","alternate":"https://www.alternate.fr/ASUS/TUF-Gaming-B850-PLUS-WIFI-carte-m%C3%A8re-socket-AM5/html/product/100102597","compumsa":"https://www.compumsa.eu/item/90MB1J30-M0EAY0-Asus-TUF-Gaming-B850-Plus-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16484","idealo":"https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html"},{"label":"MSI MAG B850 Tomahawk MAX WiFi (ATX)","ean":"4711377290623","mpn":"MAG B850 TOMAHAWK MAX WIFI","keepa_asin":"B0DPKVF29H","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623","compumsa":"https://www.compumsa.eu/item/7E62-002R-MSI-MAG-B850-Tomahawk-Max-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16531"}]},{"name":"RTX 5070 Ti 16 Go (Noire)","category":"Carte graphique","status":"watching","purchased":null,"buy_group":"gpu","alternatives":["Asus PRIME GeForce RTX 5070 Ti 16 Go","MSI GeForce RTX 5070 Ti 16 Go Ventus 3X","Asus TUF Gaming GeForce RTX 5070 Ti 16 Go","PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2","Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS"],"optional":false,"market_avg_30d_eur":1571,"historical_low_eur":1570.9,"target_price_eur":1460,"max_price_eur":null,"notes":"Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les références suivies.","dealabs_keywords":["5070 ti","5070ti"],"tracked_skus":[{"label":"MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)","ean":"4711377301589","mpn":"912-V531-083","keepa_asin":"B0DV9GC9SR","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-4711377301589","alternate":"https://www.alternate.fr/MSI/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC-Carte-graphique/html/product/100111973","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html","compumsa":"https://www.compumsa.eu/item/V531-092R-MSI-GeForce-RTX-5070-Ti-16GB-Ventus-3X-OC-Carte-graphique-Nvidia-16993"},{"label":"Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861516","mpn":"PRIME-RTX5070TI-O16G","keepa_asin":"B0DVGVZZYY","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition-4711387861516","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html","compumsa":"https://www.compumsa.eu/item/90YV0MF0-M0NA00-Asus-Prime-GeForce-RTX-5070-Ti-16GB-OC-PRIME-RTX5070TI-O16G-Carte-graphique-Nvidia-16980"},{"label":"Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861455","mpn":"TUF-RTX5070TI-O16G-GAMING","keepa_asin":"B0DVH1Y9VN","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455","compumsa":"https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982"},{"label":"PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","ean":"751492794594","mpn":"VCG5070T16TFXPB1-O","keepa_asin":"B0DXL7GSYC","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594","alternate":"https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/35823-pny-geforce-rtx-5070-ti-oc-16-go.html","compumsa":"https://www.compumsa.eu/item/VCG5070T16TFXPB1-O-PNY-GeForce-RTX-5070-Ti-16GB-Overclocked-Triple-Fan-Carte-graphique-Nvidia-19682"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","ean":"4719331355579","mpn":"GV-N507TWF3OC-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579","compumsa":"https://www.compumsa.eu/item/GV-N507TWF3OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-SFF-Carte-graphique-Nvidia-16990"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2","ean":"4719331357023","mpn":"GV-N507TWF3OCV2-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g-4719331357023","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/35553-gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g.html","compumsa":"https://www.compumsa.eu/item/GV-N507TWF3OCV2-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-V2-Carte-graphique-Nvidia-18424"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","ean":"4719331355562","mpn":"GV-N507TGAMING OC-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562","compumsa":"https://www.compumsa.eu/item/GV-N507TGAMING-OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-Gaming-OC-Carte-graphique-Nvidia-16989"},{"label":"Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS","ean":"4710562245530","mpn":"RTX5070TI PHOENIX-S GS 16GB","keepa_asin":"B0FGV38DW1","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530"}]},{"name":"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)","category":"Mémoire RAM","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":["G.Skill Trident Z5 Neo 32 Go (2x16 Go) DDR5-6000 CL30 (Noir)","Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)","Kingston Fury Beast 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)","G.Skill Flare X5 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"],"optional":false,"market_avg_30d_eur":704,"historical_low_eur":699.9,"target_price_eur":660,"max_price_eur":null,"notes":"Noir, non-RGB, kit 2x16 Go DDR5-6000 CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance, G.Skill, Kingston Fury Beast).","dealabs_keywords":["ddr5","6000","cl30"],"tracked_skus":[{"label":"Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)","ean":"840006673293","mpn":"CMK32GX5M2B6000Z30","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293","alternate":"https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485","compumsa":"https://www.compumsa.eu/item/CMK32GX5M2B6000Z30-Corsair-Vengeance-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-76-gris-14240","idealo":"https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html"},{"label":"G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)","ean":"4713294230454","mpn":"F5-6000J3038F16GX2-TZ5N","keepa_asin":"B0BFCV7JZ8","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454","alternate":"https://www.alternate.fr/G-Skill/32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1868804","compumsa":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326"},{"label":"Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)","ean":"740617342994","mpn":"KF560C30BBEK2-32","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994","compumsa":"https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197"},{"label":"G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)","ean":"4713294230539","mpn":"F5-6000J3038F16GX2-FX5","keepa_asin":"B0BYWB3ZXF","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539","alternate":"https://www.alternate.fr/G-Skill/Flare-X5-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1906541","compumsa":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954"}]},{"name":"NZXT Kraken Elite 360 (Noir, non-RGB)","category":"Refroidissement","status":"watching","purchased":null,"buy_group":"passif","alternatives":[],"optional":false,"market_avg_30d_eur":252,"historical_low_eur":247.8,"target_price_eur":225,"max_price_eur":null,"notes":"Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant.","dealabs_keywords":["kraken elite 360","rl-kn36e"],"tracked_skus":[{"label":"2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)","ean":"5056547204130","mpn":"RL-KN36E-B2","keepa_asin":"B0D9GWDTHZ","alternate_retired":true,"comparateur_gamer":"https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130","alternate":"https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060","compumsa":"https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212","cybertek":"https://www.cybertek.fr/nzxt-kraken-elite-360-158031"}]},{"name":"SSD NVMe M.2 2 To (optionnel)","category":"Stockage","status":"watching","purchased":null,"buy_group":"passif","alternatives":["WD Black SN850X 2 To","Samsung 990 Pro 2 To"],"optional":true,"market_avg_30d_eur":465,"historical_low_eur":440.9,"target_price_eur":350,"max_price_eur":null,"notes":"Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement.","dealabs_keywords":["990 pro","sn850x"],"tracked_skus":[{"label":"Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)","ean":"8806094215038","mpn":"MZ-V9P2T0BW","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038","alternate":"https://www.alternate.fr/Samsung/990-PRO-2-To-SSD/html/product/1864243","infomax":"https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html","compumsa":"https://www.compumsa.eu/item/MZ-V9P2T0BW-Samsung-990-PRO-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-13409"},{"label":"WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)","ean":"718037891408","mpn":"WDS200T2X0E","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408","compumsa":"https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249"}]},{"name":"Alimentation 850W ATX 3.1","category":"Alimentation","status":"watching","purchased":null,"buy_group":"passif","alternatives":["Corsair RM850x (2024) 850W ATX 3.1","Seasonic Focus GX-850 ATX 3.1"],"optional":false,"market_avg_30d_eur":148,"historical_low_eur":142.49,"target_price_eur":120,"max_price_eur":null,"notes":"Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x.","dealabs_keywords":["rm850x","focus gx-850","gx 850"],"tracked_skus":[{"label":"Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)","ean":"840006667445","mpn":"CP-9020270-EU","keepa_asin":"B0D9C1DT62","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445","alternate":"https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063","compumsa":"https://www.compumsa.eu/item/CP-9020270-EU-Corsair-RM850x-(2024)-850W-Alimentation-modulaire-Cybenetics-Gold-ATX-3.1-12V-2x6-16341"},{"label":"Seasonic Focus GX-850 ATX 3.1 (Noir)","ean":"4711173878438","mpn":"SSR-850FX3","keepa_asin":"B0CSN7KNF6","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438","alternate":"https://www.alternate.fr/Seasonic/FOCUS-GX-850-V4-ATX3-1-alimentation-modulaire-850-watt/html/product/100076199","compumsa":"https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347"}]}]},"csv":"date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n2026-12-28,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-28,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),399.00,9.90,408.90,Alternate.fr,https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605,true\n2026-12-28,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html,true\n2026-12-28,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-28,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html,true\n2026-12-28,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),237.90,9.90,247.80,Alternate.fr,https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060,true\n2026-12-28,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-28,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-29,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-29,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),399.00,9.90,408.90,Alternate.fr,https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605,true\n2026-12-29,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-29,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-29,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485,true\n2026-12-29,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),237.90,9.90,247.80,Alternate.fr,https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060,true\n2026-12-29,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-29,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-30,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-30,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),428.14,0.00,428.14,Galaxus.fr,https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html,true\n2026-12-30,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-30,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-30,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485,true\n2026-12-30,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),249.99,0.00,249.99,Cybertek,https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130,true\n2026-12-30,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-30,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-31,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-31,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),441.61,0.00,441.61,Galaxus.fr,https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html,true\n2026-12-31,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-31,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-31,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),702.89,0.00,702.89,PCcomponentes,https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293,true\n2026-12-31,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),249.99,0.00,249.99,Cybertek,https://www.cybertek.fr/nzxt-kraken-elite-360-158031,true\n2026-12-31,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-31,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n","variants":{"date":"2026-12-31","fetched_at_iso":"2026-12-31T15:42:23.970332+01:00","components":{"Thermaltake The Tower 600 - Bumblebee":{"category":"Boîtier","optional":false,"target_price_eur":165,"variants":[{"sku_label":"CA-1Z1-00M4WN-00 (Jaune/Noir)","ean":"4711475648562","keepa_asin":"B0DT4NN3R7","best_total_eur":186.8,"price_eur":176.9,"shipping_eur":9.9,"merchant":"Alternate.fr","source":"alternate.fr","url":"https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":1,"delta_vs_cheapest_eur":0.0}]},"AMD Ryzen 7 9800X3D":{"category":"Processeur","optional":false,"target_price_eur":395,"variants":[{"sku_label":"Boxed (boîte / sans ventirad)","ean":"730143315289","keepa_asin":"B0DKFMSMYK","best_total_eur":451.35,"price_eur":444.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314","stock_tier":"supplier","stock_text":"Fourn. 3 à 6 jours","in_stock_merchants_count":9,"delta_vs_cheapest_eur":0.0}]},"Carte mère ATX B850 WiFi":{"category":"Carte mère","optional":false,"target_price_eur":185,"variants":[{"sku_label":"ASUS TUF Gaming B850-Plus WiFi (ATX)","ean":"4711387781609","keepa_asin":"B0DP5DQPRC","best_total_eur":196.35,"price_eur":196.35,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":8,"delta_vs_cheapest_eur":0.0},{"sku_label":"MSI MAG B850 Tomahawk MAX WiFi (ATX)","ean":"4711377290623","keepa_asin":"B0DPKVF29H","best_total_eur":318.62,"price_eur":318.62,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":122.27}]},"RTX 5070 Ti 16 Go (Noire)":{"category":"Carte graphique","optional":false,"target_price_eur":1460,"variants":[{"sku_label":"PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","ean":"751492794594","keepa_asin":"B0DXL7GSYC","best_total_eur":1539.9,"price_eur":1530.0,"shipping_eur":9.9,"merchant":"Alternate.fr","source":"alternate.fr","url":"https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":5,"delta_vs_cheapest_eur":0.0},{"sku_label":"MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)","ean":"4711377301589","keepa_asin":"B0DV9GC9SR","best_total_eur":1570.9,"price_eur":1559.0,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":9,"delta_vs_cheapest_eur":31.0},{"sku_label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","ean":"4719331355579","keepa_asin":null,"best_total_eur":1649.99,"price_eur":1649.99,"shipping_eur":0.0,"merchant":"Grosbill","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":110.09},{"sku_label":"Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861516","keepa_asin":"B0DVGVZZYY","best_total_eur":1657.8,"price_eur":1645.9,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":117.9},{"sku_label":"Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS","ean":"4710562245530","keepa_asin":"B0FGV38DW1","best_total_eur":1725.94,"price_eur":1719.99,"shipping_eur":5.95,"merchant":"TopAchat","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":2,"delta_vs_cheapest_eur":186.04},{"sku_label":"Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","ean":"4719331355562","keepa_asin":null,"best_total_eur":1756.94,"price_eur":1749.99,"shipping_eur":6.95,"merchant":"TopAchat","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":217.04},{"sku_label":"Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861455","keepa_asin":"B0DVH1Y9VN","best_total_eur":2074.35,"price_eur":2067.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982","stock_tier":"supplier","stock_text":"Fourn. 3 à 4 jours","in_stock_merchants_count":1,"delta_vs_cheapest_eur":534.45}]},"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)":{"category":"Mémoire RAM","optional":false,"target_price_eur":660,"variants":[{"sku_label":"Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)","ean":"740617342994","keepa_asin":null,"best_total_eur":656.35,"price_eur":649.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197","stock_tier":"immediate","stock_text":"en stock","in_stock_merchants_count":6,"delta_vs_cheapest_eur":0.0},{"sku_label":"Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)","ean":"840006673293","keepa_asin":null,"best_total_eur":702.89,"price_eur":702.89,"shipping_eur":0.0,"merchant":"PCcomponentes","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":5,"delta_vs_cheapest_eur":46.54},{"sku_label":"G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)","ean":"4713294230539","keepa_asin":"B0BYWB3ZXF","best_total_eur":741.35,"price_eur":734.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954","stock_tier":"supplier","stock_text":"Fourn. 1 à 4 jours","in_stock_merchants_count":6,"delta_vs_cheapest_eur":85.0},{"sku_label":"G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)","ean":"4713294230454","keepa_asin":"B0BFCV7JZ8","best_total_eur":761.35,"price_eur":754.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326","stock_tier":"supplier","stock_text":"Fourn. 1 à 3 jours","in_stock_merchants_count":2,"delta_vs_cheapest_eur":105.0}]},"NZXT Kraken Elite 360 (Noir, non-RGB)":{"category":"Refroidissement","optional":false,"target_price_eur":225,"variants":[{"sku_label":"2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)","ean":"5056547204130","keepa_asin":"B0D9GWDTHZ","best_total_eur":243.35,"price_eur":236.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212","stock_tier":"supplier","stock_text":"Fourn. 1 à 6 jours","in_stock_merchants_count":4,"delta_vs_cheapest_eur":0.0}]},"SSD NVMe M.2 2 To (optionnel)":{"category":"Stockage","optional":true,"target_price_eur":350,"variants":[{"sku_label":"Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)","ean":"8806094215038","keepa_asin":null,"best_total_eur":440.9,"price_eur":429.0,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":8,"delta_vs_cheapest_eur":0.0},{"sku_label":"WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)","ean":"718037891408","keepa_asin":null,"best_total_eur":507.35,"price_eur":500.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249","stock_tier":"supplier","stock_text":"Fourn. 1 à 4 jours","in_stock_merchants_count":2,"delta_vs_cheapest_eur":66.45}]},"Alimentation 850W ATX 3.1":{"category":"Alimentation","optional":false,"target_price_eur":120,"variants":[{"sku_label":"Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)","ean":"840006667445","keepa_asin":"B0D9C1DT62","best_total_eur":142.49,"price_eur":142.49,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":11,"delta_vs_cheapest_eur":0.0},{"sku_label":"Seasonic Focus GX-850 ATX 3.1 (Noir)","ean":"4711173878438","keepa_asin":"B0CSN7KNF6","best_total_eur":179.35,"price_eur":172.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347","stock_tier":"supplier","stock_text":"Fourn. 1 à 3 jours","in_stock_merchants_count":4,"delta_vs_cheapest_eur":36.86}]}}},"state":{"date":"2026-12-31","mode":"morning","updated_at_iso":"2026-12-31T15:27:24.674925+01:00","critical_stock_components":["NZXT Kraken Elite 360 (Noir, non-RGB)","Thermaltake The Tower 600 - Bumblebee"],"reliable_in_stock_counts":{"Thermaltake The Tower 600 - Bumblebee":1,"NZXT Kraken Elite 360 (Noir, non-RGB)":4},"stock_units":{"NZXT Kraken Elite 360 (Noir, non-RGB)":5},"best_prices_eur":{"Thermaltake The Tower 600 - Bumblebee":186.8,"AMD Ryzen 7 9800X3D":441.61,"Carte mère ATX B850 WiFi":212.75,"RTX 5070 Ti 16 Go (Noire)":1570.9,"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)":702.89,"NZXT Kraken Elite 360 (Noir, non-RGB)":249.99,"SSD NVMe M.2 2 To (optionnel)":440.9,"Alimentation 850W ATX 3.1":142.49}}};</script>
+  <script id="veille-embed-data">window.__VEILLE_EMBED__ = {"generated_date":"2026-12-31","components":{"currency":"EUR","region":"FR","dashboard_url":null,"pricing_rules":{"auto_update_targets":false,"window_days":30,"target_discount_pct":8,"min_days_for_rolling_avg":7,"watch_margin_pct":7,"watch_drop_7d_pct":3,"critical_stock_max_merchants":1,"critical_stock_max_units":5,"bundle_min_saving_pct":10},"merchants_policy":{"min_trustpilot":3.5,"trustpilot_exempt_merchants":["Amazon.fr","Amazon.de","Amazon.es","Amazon.it"],"excluded_substrings":["getgoods","pearl","aliexpress","temu","wish","rakuten","kaufland","joybuy","backmarket","reconditionn","occasion","marketplace","vendeur tiers","refurb","b-ware","b-stock","open box","boîte ouverte"],"eu_trusted_merchants":["Amazon.de","Amazon.es","Amazon.it","Proshop.fr","Caseking.de","Alternate.fr","Galaxus.fr","Compumsa.eu","PCcomponentes"],"default_shipping_eur":{"Alternate.fr":9.9,"Infomax Paris":11.9,"Compumsa.eu":6.45,"Amazon.fr":0.0,"TopAchat":6.95,"LDLC":6.95,"Materiel.net":6.95,"Cybertek":0.0,"Grosbill":6.99,"PCcomponentes":0.0,"RueDuCommerce":0.0,"Fnac":0.0,"Darty":0.0,"Cdiscount":4.99,"Galaxus.fr":0.0,"Proshop.fr":6.99,"Caseking.de":12.99,"Amazon.de":6.99,"Amazon.es":6.99,"Amazon.it":6.99,"Boulanger":0.0,"1fodiscount":7.95,"Powerlab":9.9}},"dealabs_rss_feeds":["https://www.dealabs.com/rss/groupe/informatique","https://www.dealabs.com/rss/groupe/cartes-graphiques","https://www.dealabs.com/rss/groupe/processeurs","https://www.dealabs.com/rss/groupe/cartes-meres","https://www.dealabs.com/rss/groupe/ram","https://www.dealabs.com/rss/groupe/boitiers-pc","https://www.dealabs.com/rss/groupe/ssd","https://www.dealabs.com/rss/groupe/watercooling"],"mydealz_rss_feeds":["https://www.mydealz.de/rss/gruppe/hardware","https://www.mydealz.de/rss/gruppe/grafikkarten","https://www.mydealz.de/rss/gruppe/prozessoren","https://www.mydealz.de/rss/gruppe/mainboards","https://www.mydealz.de/rss/gruppe/arbeitsspeicher","https://www.mydealz.de/rss/gruppe/pc-gehaeuse","https://www.mydealz.de/rss/gruppe/ssd","https://www.mydealz.de/rss/gruppe/wasserkuehlung","https://www.mydealz.de/rss/gruppe/netzteile"],"promo_pages":{"topachat":"https://www.topachat.com/bon-plan"},"active_odr":[],"already_owned":["SSD M.2 1 To actuel"],"components":[{"name":"Thermaltake The Tower 600 - Bumblebee","category":"Boîtier","status":"watching","purchased":null,"buy_group":"passif","alternatives":[],"optional":false,"market_avg_30d_eur":191,"historical_low_eur":186.8,"target_price_eur":165,"max_price_eur":null,"notes":"Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris.","dealabs_keywords":["tower 600","bumblebee"],"tracked_skus":[{"label":"CA-1Z1-00M4WN-00 (Jaune/Noir)","ean":"4711475648562","mpn":"CA-1Z1-00M4WN-00","keepa_asin":"B0DT4NN3R7","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/thermaltake-the-tower-600-yellow-4711475648562","alternate":"https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795","idealo":"https://www.idealo.fr/prix/206039534/thermaltake-the-tower-600-bumblebee.html"}],"exclude_keywords":["tower 300","tower 200","tower 500","snow","matcha","hydrangea","gravel","bubble pink","mint","future dusk","butter caramel","racing green","hortensia","blanc","white"],"dealabs_require_all":[["tower 600"],["bumblebee","jaune","yellow","gelb","ca-1z1-00m4wn"]]},{"name":"AMD Ryzen 7 9800X3D","category":"Processeur","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":[],"optional":false,"market_avg_30d_eur":451,"historical_low_eur":408.9,"target_price_eur":395,"max_price_eur":null,"notes":"Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray.","dealabs_keywords":["9800x3d"],"tracked_skus":[{"label":"Boxed (boîte / sans ventirad)","ean":"730143315289","mpn":"100-100001084WOF","keepa_asin":"B0DKFMSMYK","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289","alternate":"https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605","compumsa":"https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314","idealo":"https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html"},{"label":"Tray (référence uniquement)","ean":"8592978592660","mpn":"100-000001084","reference_only":true,"comparateur_gamer":"https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-5-2ghz-104mo-am5-tray-8592978592660"}],"exclude_keywords":[]},{"name":"Carte mère ATX B850 WiFi","category":"Carte mère","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":["MSI MAG B850 Tomahawk MAX WiFi","ASUS TUF Gaming B850-Plus WiFi"],"optional":false,"market_avg_30d_eur":213,"historical_low_eur":212.75,"target_price_eur":185,"max_price_eur":null,"notes":"Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M).","dealabs_keywords":["b850-plus","b850 plus","b850 tomahawk","tuf gaming b850"],"tracked_skus":[{"label":"ASUS TUF Gaming B850-Plus WiFi (ATX)","ean":"4711387781609","mpn":"TUF GAMING B850-PLUS WIFI","keepa_asin":"B0DP5DQPRC","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609","alternate":"https://www.alternate.fr/ASUS/TUF-Gaming-B850-PLUS-WIFI-carte-m%C3%A8re-socket-AM5/html/product/100102597","compumsa":"https://www.compumsa.eu/item/90MB1J30-M0EAY0-Asus-TUF-Gaming-B850-Plus-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16484","idealo":"https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html"},{"label":"MSI MAG B850 Tomahawk MAX WiFi (ATX)","ean":"4711377290623","mpn":"MAG B850 TOMAHAWK MAX WIFI","keepa_asin":"B0DPKVF29H","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623","compumsa":"https://www.compumsa.eu/item/7E62-002R-MSI-MAG-B850-Tomahawk-Max-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16531"}],"exclude_keywords":["b850m","micro-atx","micro atx","matx","mini-itx","b850i"]},{"name":"RTX 5070 Ti 16 Go (Noire)","category":"Carte graphique","status":"watching","purchased":null,"buy_group":"gpu","alternatives":["Asus PRIME GeForce RTX 5070 Ti 16 Go","MSI GeForce RTX 5070 Ti 16 Go Ventus 3X","Asus TUF Gaming GeForce RTX 5070 Ti 16 Go","PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2","Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS"],"optional":false,"market_avg_30d_eur":1571,"historical_low_eur":1570.9,"target_price_eur":1460,"max_price_eur":null,"notes":"Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les références suivies.","dealabs_keywords":["5070 ti","5070ti"],"tracked_skus":[{"label":"MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)","ean":"4711377301589","mpn":"912-V531-083","keepa_asin":"B0DV9GC9SR","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-4711377301589","alternate":"https://www.alternate.fr/MSI/GeForce-RTX-5070-Ti-16G-VENTUS-3X-OC-Carte-graphique/html/product/100111973","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html","compumsa":"https://www.compumsa.eu/item/V531-092R-MSI-GeForce-RTX-5070-Ti-16GB-Ventus-3X-OC-Carte-graphique-Nvidia-16993"},{"label":"Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861516","mpn":"PRIME-RTX5070TI-O16G","keepa_asin":"B0DVGVZZYY","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition-4711387861516","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html","compumsa":"https://www.compumsa.eu/item/90YV0MF0-M0NA00-Asus-Prime-GeForce-RTX-5070-Ti-16GB-OC-PRIME-RTX5070TI-O16G-Carte-graphique-Nvidia-16980"},{"label":"Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861455","mpn":"TUF-RTX5070TI-O16G-GAMING","keepa_asin":"B0DVH1Y9VN","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455","compumsa":"https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982"},{"label":"PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","ean":"751492794594","alt_eans":["4718006457334"],"mpn":"VCG5070T16TFXPB1-O","keepa_asin":"B0DXL7GSYC","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594","alternate":"https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/35823-pny-geforce-rtx-5070-ti-oc-16-go.html","compumsa":"https://www.compumsa.eu/item/VCG5070T16TFXPB1-O-PNY-GeForce-RTX-5070-Ti-16GB-Overclocked-Triple-Fan-Carte-graphique-Nvidia-19682"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","ean":"4719331355579","mpn":"GV-N507TWF3OC-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579","compumsa":"https://www.compumsa.eu/item/GV-N507TWF3OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-SFF-Carte-graphique-Nvidia-16990","keepa_asin":"B0DTR8FDMN"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2","ean":"4719331357023","mpn":"GV-N507TWF3OCV2-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g-4719331357023","infomax":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/35553-gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g.html","compumsa":"https://www.compumsa.eu/item/GV-N507TWF3OCV2-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-WindForce-OC-V2-Carte-graphique-Nvidia-18424","keepa_asin":"B0G44WJ2LX"},{"label":"Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","ean":"4719331355562","mpn":"GV-N507TGAMING OC-16GD","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562","compumsa":"https://www.compumsa.eu/item/GV-N507TGAMING-OC-16GD-Gigabyte-GeForce-RTX-5070-Ti-16GB-Gaming-OC-Carte-graphique-Nvidia-16989","keepa_asin":"B0DTRC7782"},{"label":"Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS","ean":"4710562245530","mpn":"RTX5070TI PHOENIX-S GS 16GB","keepa_asin":"B0FGV38DW1","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530"}],"exclude_keywords":["white","blanc","blanche","aero","ice","snow","weiß","weiss"]},{"name":"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)","category":"Mémoire RAM","status":"watching","purchased":null,"buy_group":"noyau_14j","alternatives":["G.Skill Trident Z5 Neo 32 Go (2x16 Go) DDR5-6000 CL30 (Noir)","Corsair Vengeance 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)","Kingston Fury Beast 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)","G.Skill Flare X5 32 Go (2x16 Go) DDR5-6000 CL30 (Noir, AMD EXPO)"],"optional":false,"market_avg_30d_eur":704,"historical_low_eur":699.9,"target_price_eur":660,"max_price_eur":null,"notes":"Noir, non-RGB, kit 2x16 Go DDR5-6000 CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance, G.Skill, Kingston Fury Beast).","dealabs_keywords":["ddr5","6000","cl30"],"tracked_skus":[{"label":"Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)","ean":"840006673293","mpn":"CMK32GX5M2B6000Z30","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293","alternate":"https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485","compumsa":"https://www.compumsa.eu/item/CMK32GX5M2B6000Z30-Corsair-Vengeance-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-76-gris-14240","idealo":"https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html","keepa_asin":"B0CBRJ63RT"},{"label":"G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)","ean":"4713294230454","mpn":"F5-6000J3038F16GX2-TZ5N","keepa_asin":"B0BFCV7JZ8","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454","alternate":"https://www.alternate.fr/G-Skill/32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1868804","compumsa":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326"},{"label":"Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)","ean":"740617342994","mpn":"KF560C30BBEK2-32","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994","compumsa":"https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197","keepa_asin":"B0CYHC58P6"},{"label":"G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)","ean":"4713294230539","mpn":"F5-6000J3038F16GX2-FX5","keepa_asin":"B0BYWB3ZXF","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539","alternate":"https://www.alternate.fr/G-Skill/Flare-X5-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/1906541","compumsa":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954"}],"exclude_keywords":["rgb","white","blanc","weiß","weiss","64 go","64go","64gb","64 gb","2x32","48 go","48gb","96 go","96gb","1x16","cl32","cl36","cl38","cl40","cas 36","cas 40"],"dealabs_require_all":[["ddr5"],["6000"],["cl30","cas 30","c30"],["32","2x16"]]},{"name":"NZXT Kraken Elite 360 (Noir, non-RGB)","category":"Refroidissement","status":"watching","purchased":null,"buy_group":"passif","alternatives":[],"optional":false,"market_avg_30d_eur":252,"historical_low_eur":247.8,"target_price_eur":225,"max_price_eur":null,"notes":"Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant.","dealabs_keywords":["kraken elite 360","rl-kn36e"],"tracked_skus":[{"label":"2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)","ean":"5056547204130","mpn":"RL-KN36E-B2","keepa_asin":"B0D9GWDTHZ","alternate_retired":true,"comparateur_gamer":"https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130","alternate":"https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060","compumsa":"https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212","cybertek":"https://www.cybertek.fr/nzxt-kraken-elite-360-158031","idealo":"https://www.idealo.fr/prix/205957715/nzxt-kraken-elite-360.html"}],"exclude_keywords":["rgb","white","blanc","weiß","weiss","240","280","420"]},{"name":"SSD NVMe M.2 2 To (optionnel)","category":"Stockage","status":"watching","purchased":null,"buy_group":"passif","alternatives":["WD Black SN850X 2 To","Samsung 990 Pro 2 To"],"optional":true,"market_avg_30d_eur":465,"historical_low_eur":440.9,"target_price_eur":350,"max_price_eur":null,"notes":"Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement.","dealabs_keywords":["990 pro","sn850x"],"tracked_skus":[{"label":"Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)","ean":"8806094215038","mpn":"MZ-V9P2T0BW","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038","alternate":"https://www.alternate.fr/Samsung/990-PRO-2-To-SSD/html/product/1864243","infomax":"https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html","compumsa":"https://www.compumsa.eu/item/MZ-V9P2T0BW-Samsung-990-PRO-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-13409","keepa_asin":"B0B9C4DKKG","idealo":"https://www.idealo.fr/prix/202132324/samsung-990-pro-2-to.html"},{"label":"WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)","ean":"718037891408","mpn":"WDS200T2X0E","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408","compumsa":"https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249","keepa_asin":"B0B7CMZ3QH","idealo":"https://www.idealo.fr/prix/202070647/western-digital-black-sn850x-2-to.html"}],"exclude_keywords":["heatsink","dissipateur","kühlkörper","1 to","1to","1tb","1 tb","4 to","4to","4tb","4 tb","8 to","8tb"],"dealabs_require_all":[["990 pro","sn850x","mz-v9p2t0bw","wds200t2x0e"],["2 to","2to","2 tb","2tb","2000"]]},{"name":"Alimentation 850W ATX 3.1","category":"Alimentation","status":"watching","purchased":null,"buy_group":"passif","alternatives":["Corsair RM850x (2024) 850W ATX 3.1","Seasonic Focus GX-850 ATX 3.1"],"optional":false,"market_avg_30d_eur":148,"historical_low_eur":142.49,"target_price_eur":120,"max_price_eur":null,"notes":"Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x.","dealabs_keywords":["rm850x","focus gx-850","gx 850"],"tracked_skus":[{"label":"Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)","ean":"840006667445","mpn":"CP-9020270-EU","keepa_asin":"B0D9C1DT62","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445","alternate":"https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063","compumsa":"https://www.compumsa.eu/item/CP-9020270-EU-Corsair-RM850x-(2024)-850W-Alimentation-modulaire-Cybenetics-Gold-ATX-3.1-12V-2x6-16341","idealo":"https://www.idealo.fr/prix/204812653/corsair-rmx-2024.html"},{"label":"Seasonic Focus GX-850 ATX 3.1 (Noir)","ean":"4711173878438","mpn":"SSR-850FX3","keepa_asin":"B0CSN7KNF6","comparateur_gamer":"https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438","alternate":"https://www.alternate.fr/Seasonic/FOCUS-GX-850-V4-ATX3-1-alimentation-modulaire-850-watt/html/product/100076199","compumsa":"https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347"}],"exclude_keywords":["2021","atx 2","cp-9020200","white","blanc","weiß","750w","1000w","1200w","rm750","rm1000","gx-750","gx-1000"]}]},"csv":"date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n2026-12-28,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-28,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),399.00,9.90,408.90,Alternate.fr,https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605,true\n2026-12-28,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.idealo.fr/prix/205562175/asus-tuf-gaming-b850-plus-wifi.html,true\n2026-12-28,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-28,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.idealo.fr/prix/203094996/corsair-vengeance-32-go-kit-ddr5-6000-cl30-cmk32gx5m2b6000z30.html,true\n2026-12-28,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),237.90,9.90,247.80,Alternate.fr,https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060,true\n2026-12-28,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-28,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-29,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-29,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),399.00,9.90,408.90,Alternate.fr,https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605,true\n2026-12-29,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-29,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-29,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485,true\n2026-12-29,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),237.90,9.90,247.80,Alternate.fr,https://www.alternate.fr/NZXT/Kraken-Elite-360-Watercooling/html/product/100074060,true\n2026-12-29,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-29,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-30,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-30,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),428.14,0.00,428.14,Galaxus.fr,https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html,true\n2026-12-30,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-30,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-30,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),690.00,9.90,699.90,Alternate.fr,https://www.alternate.fr/Corsair/Vengeance-32-Go-DDR5-6000-2x-16-Go-m%C3%A9moire-vive/html/product/100006485,true\n2026-12-30,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),249.99,0.00,249.99,Cybertek,https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130,true\n2026-12-30,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-30,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n2026-12-31,Thermaltake The Tower 600 - Bumblebee,CA-1Z1-00M4WN-00 (Jaune/Noir),176.90,9.90,186.80,Alternate.fr,https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795,true\n2026-12-31,AMD Ryzen 7 9800X3D,Boxed (boîte / sans ventirad),441.61,0.00,441.61,Galaxus.fr,https://www.idealo.fr/prix/205072279/amd-ryzen-7-9800x3d.html,true\n2026-12-31,Carte mère ATX B850 WiFi,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609,true\n2026-12-31,RTX 5070 Ti 16 Go (Noire),MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent),1559.00,11.90,1570.90,Infomax Paris,https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html,true\n2026-12-31,32 Go (2x16 Go) DDR5-6000 CL30 (Noir),Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO),702.89,0.00,702.89,PCcomponentes,https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293,true\n2026-12-31,\"NZXT Kraken Elite 360 (Noir, non-RGB)\",2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB),249.99,0.00,249.99,Cybertek,https://www.cybertek.fr/nzxt-kraken-elite-360-158031,true\n2026-12-31,SSD NVMe M.2 2 To (optionnel),Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur),429.00,11.90,440.90,Infomax Paris,https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html,true\n2026-12-31,Alimentation 850W ATX 3.1,Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir),142.49,0.00,142.49,Amazon.fr,https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445,true\n","variants":{"date":"2026-12-31","fetched_at_iso":"2026-12-31T16:02:05.843289+01:00","components":{"Thermaltake The Tower 600 - Bumblebee":{"category":"Boîtier","optional":false,"target_price_eur":165,"variants":[{"sku_label":"CA-1Z1-00M4WN-00 (Jaune/Noir)","ean":"4711475648562","keepa_asin":"B0DT4NN3R7","in_stock":true,"best_total_eur":186.8,"price_eur":176.9,"shipping_eur":9.9,"merchant":"Alternate.fr","source":"alternate.fr","url":"https://www.alternate.fr/Thermaltake/The-Tower-600-bo%C3%AEtier-midi-tower/html/product/100104795","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":1,"delta_vs_cheapest_eur":0.0}]},"AMD Ryzen 7 9800X3D":{"category":"Processeur","optional":false,"target_price_eur":395,"variants":[{"sku_label":"Boxed (boîte / sans ventirad)","ean":"730143315289","keepa_asin":"B0DKFMSMYK","in_stock":true,"best_total_eur":451.35,"price_eur":444.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314","stock_tier":"supplier","stock_text":"Fourn. 3 à 6 jours","in_stock_merchants_count":9,"delta_vs_cheapest_eur":0.0}]},"Carte mère ATX B850 WiFi":{"category":"Carte mère","optional":false,"target_price_eur":185,"variants":[{"sku_label":"ASUS TUF Gaming B850-Plus WiFi (ATX)","ean":"4711387781609","keepa_asin":"B0DP5DQPRC","in_stock":true,"best_total_eur":196.35,"price_eur":196.35,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":7,"delta_vs_cheapest_eur":0.0},{"sku_label":"MSI MAG B850 Tomahawk MAX WiFi (ATX)","ean":"4711377290623","keepa_asin":"B0DPKVF29H","in_stock":true,"best_total_eur":318.62,"price_eur":318.62,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":122.27}]},"RTX 5070 Ti 16 Go (Noire)":{"category":"Carte graphique","optional":false,"target_price_eur":1460,"variants":[{"sku_label":"PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan","ean":"751492794594","keepa_asin":"B0DXL7GSYC","in_stock":true,"best_total_eur":1539.9,"price_eur":1530.0,"shipping_eur":9.9,"merchant":"Alternate.fr","source":"alternate.fr","url":"https://www.alternate.fr/PNY/GeForce-RTX-5070-Ti-OC-Carte-graphique/html/product/100115968","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":5,"delta_vs_cheapest_eur":0.0},{"sku_label":"MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)","ean":"4711377301589","keepa_asin":"B0DV9GC9SR","in_stock":true,"best_total_eur":1570.9,"price_eur":1559.0,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":9,"delta_vs_cheapest_eur":31.0},{"sku_label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF","ean":"4719331355579","keepa_asin":"B0DTR8FDMN","in_stock":true,"best_total_eur":1649.99,"price_eur":1649.99,"shipping_eur":0.0,"merchant":"Grosbill","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":110.09},{"sku_label":"Asus PRIME GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861516","keepa_asin":"B0DVGVZZYY","in_stock":true,"best_total_eur":1657.8,"price_eur":1645.9,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":117.9},{"sku_label":"Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS","ean":"4710562245530","keepa_asin":"B0FGV38DW1","in_stock":true,"best_total_eur":1725.94,"price_eur":1719.99,"shipping_eur":5.95,"merchant":"TopAchat","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gainward-geforce-rtx-5070-ti-phoenix-s-gs-4710562245530","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":2,"delta_vs_cheapest_eur":186.04},{"sku_label":"Gigabyte GeForce RTX 5070 Ti 16 Go Gaming OC","ean":"4719331355562","keepa_asin":"B0DTRC7782","in_stock":true,"best_total_eur":1756.94,"price_eur":1749.99,"shipping_eur":6.95,"merchant":"TopAchat","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":4,"delta_vs_cheapest_eur":217.04},{"sku_label":"Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)","ean":"4711387861455","keepa_asin":"B0DVH1Y9VN","in_stock":true,"best_total_eur":2074.35,"price_eur":2067.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982","stock_tier":"supplier","stock_text":"Fourn. 3 à 4 jours","in_stock_merchants_count":1,"delta_vs_cheapest_eur":534.45},{"sku_label":"Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2","ean":"4719331357023","keepa_asin":"B0G44WJ2LX","in_stock":false,"best_total_eur":null,"price_eur":null,"shipping_eur":null,"merchant":"—","source":"—","url":"https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-v2-16g-4719331357023","stock_tier":"out_of_stock","stock_text":"Rupture","in_stock_merchants_count":0,"delta_vs_cheapest_eur":null}]},"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)":{"category":"Mémoire RAM","optional":false,"target_price_eur":660,"variants":[{"sku_label":"Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)","ean":"740617342994","keepa_asin":"B0CYHC58P6","in_stock":true,"best_total_eur":656.35,"price_eur":649.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197","stock_tier":"immediate","stock_text":"en stock","in_stock_merchants_count":6,"delta_vs_cheapest_eur":0.0},{"sku_label":"Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)","ean":"840006673293","keepa_asin":"B0CBRJ63RT","in_stock":true,"best_total_eur":702.89,"price_eur":702.89,"shipping_eur":0.0,"merchant":"PCcomponentes","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":5,"delta_vs_cheapest_eur":46.54},{"sku_label":"G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)","ean":"4713294230539","keepa_asin":"B0BYWB3ZXF","in_stock":true,"best_total_eur":741.35,"price_eur":734.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954","stock_tier":"supplier","stock_text":"Fourn. 1 à 4 jours","in_stock_merchants_count":6,"delta_vs_cheapest_eur":85.0},{"sku_label":"G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)","ean":"4713294230454","keepa_asin":"B0BFCV7JZ8","in_stock":true,"best_total_eur":761.35,"price_eur":754.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326","stock_tier":"supplier","stock_text":"Fourn. 1 à 3 jours","in_stock_merchants_count":2,"delta_vs_cheapest_eur":105.0}]},"NZXT Kraken Elite 360 (Noir, non-RGB)":{"category":"Refroidissement","optional":false,"target_price_eur":225,"variants":[{"sku_label":"2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)","ean":"5056547204130","keepa_asin":"B0D9GWDTHZ","in_stock":true,"best_total_eur":243.35,"price_eur":236.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212","stock_tier":"supplier","stock_text":"Fourn. 1 à 6 jours","in_stock_merchants_count":5,"delta_vs_cheapest_eur":0.0}]},"SSD NVMe M.2 2 To (optionnel)":{"category":"Stockage","optional":true,"target_price_eur":350,"variants":[{"sku_label":"Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)","ean":"8806094215038","keepa_asin":"B0B9C4DKKG","in_stock":true,"best_total_eur":440.9,"price_eur":429.0,"shipping_eur":11.9,"merchant":"Infomax Paris","source":"infomaxparis.com","url":"https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":8,"delta_vs_cheapest_eur":0.0},{"sku_label":"WD Black SN850X 2 To (WDS200T2X0E / sans dissipateur)","ean":"718037891408","keepa_asin":"B0B7CMZ3QH","in_stock":true,"best_total_eur":507.35,"price_eur":500.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249","stock_tier":"supplier","stock_text":"Fourn. 1 à 4 jours","in_stock_merchants_count":2,"delta_vs_cheapest_eur":66.45}]},"Alimentation 850W ATX 3.1":{"category":"Alimentation","optional":false,"target_price_eur":120,"variants":[{"sku_label":"Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)","ean":"840006667445","keepa_asin":"B0D9C1DT62","in_stock":true,"best_total_eur":142.49,"price_eur":142.49,"shipping_eur":0.0,"merchant":"Amazon.fr","source":"comparateur-gamer.fr","url":"https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445","stock_tier":"immediate","stock_text":"En stock","in_stock_merchants_count":11,"delta_vs_cheapest_eur":0.0},{"sku_label":"Seasonic Focus GX-850 ATX 3.1 (Noir)","ean":"4711173878438","keepa_asin":"B0CSN7KNF6","in_stock":true,"best_total_eur":179.35,"price_eur":172.9,"shipping_eur":6.45,"merchant":"Compumsa.eu","source":"compumsa.eu","url":"https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347","stock_tier":"supplier","stock_text":"Fourn. 1 à 3 jours","in_stock_merchants_count":4,"delta_vs_cheapest_eur":36.86}]}}},"state":{"date":"2026-12-31","mode":"morning","updated_at_iso":"2026-12-31T16:02:31.933811+01:00","critical_stock_components":["NZXT Kraken Elite 360 (Noir, non-RGB)","Thermaltake The Tower 600 - Bumblebee"],"reliable_in_stock_counts":{"Thermaltake The Tower 600 - Bumblebee":1,"AMD Ryzen 7 9800X3D":9,"Carte mère ATX B850 WiFi":8,"RTX 5070 Ti 16 Go (Noire)":11,"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)":10,"NZXT Kraken Elite 360 (Noir, non-RGB)":5,"SSD NVMe M.2 2 To (optionnel)":8,"Alimentation 850W ATX 3.1":11},"stock_units":{"NZXT Kraken Elite 360 (Noir, non-RGB)":5},"best_prices_eur":{"Thermaltake The Tower 600 - Bumblebee":186.8,"AMD Ryzen 7 9800X3D":441.61,"Carte mère ATX B850 WiFi":212.75,"RTX 5070 Ti 16 Go (Noire)":1570.9,"32 Go (2x16 Go) DDR5-6000 CL30 (Noir)":702.89,"NZXT Kraken Elite 360 (Noir, non-RGB)":249.99,"SSD NVMe M.2 2 To (optionnel)":440.9,"Alimentation 850W ATX 3.1":142.49}}};</script>
   <!-- VEILLE_EMBED_END -->
 
   <script>
     const DIRECT_DOMAINS = [
-      "alternate.fr", "infomaxparis.com", "cybertek.fr", "amazon.",
+      "alternate.fr", "alternate.de", "infomaxparis.com", "cybertek.fr", "amazon.",
       "compumsa.eu", "topachat.com", "ldlc.com", "materiel.net",
-      "grosbill.com", "cdiscount.com", "pccomponentes.fr", "galaxus.fr"
+      "grosbill.com", "cdiscount.com", "pccomponentes.fr", "galaxus.fr",
+      "galaxus.de", "fnac.com", "darty.com", "rueducommerce.fr",
+      "proshop.fr", "caseking.de", "boulanger.com", "1fodiscount.com", "powerlab.fr"
     ];
 
     function fmtEur(val, dec = 2) {
@@ -407,7 +491,14 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#x27;");
+    }
+
+    function safeUrl(u) {
+      const s = String(u || "").trim();
+      if (/^https?:\/\//i.test(s)) return s;
+      return "#";
     }
 
     function parseCsv(text) {
@@ -472,25 +563,45 @@
       return { label: "Passif", cls: "g-passif" };
     }
 
-    function evalStatus(total, comp, rules) {
+    function evalStatus(total, comp, rules, prevTotal = null, rollingMax7d = null) {
       const target = comp.target_price_eur;
       const watchMargin = rules.watch_margin_pct ?? 7;
+      const watchDrop7d = rules.watch_drop_7d_pct ?? 3;
       if (total <= target) return { label: "ACHETER", cls: "b-buy", rank: 0 };
       if (total <= target * (1 + watchMargin / 100)) return { label: "SURVEILLER", cls: "b-watch", rank: 1 };
+      if (prevTotal !== null && prevTotal > 0 && total <= prevTotal * (1 - watchDrop7d / 100)) {
+        return { label: "SURVEILLER", cls: "b-watch", rank: 1 };
+      }
+      if (rollingMax7d !== null && rollingMax7d > 0 && total <= rollingMax7d * (1 - watchDrop7d / 100)) {
+        return { label: "SURVEILLER", cls: "b-watch", rank: 1 };
+      }
       return { label: "ATTENDRE", cls: "b-wait", rank: 2 };
     }
 
     function findAsinForComponent(comp, variantStr) {
       const skus = comp.tracked_skus || [];
       if (!skus.length) return null;
-      const vLow = (variantStr || "").toLowerCase();
-      const matched = skus.find((s) => s.keepa_asin && vLow && (
-        (s.label && vLow.includes(s.label.toLowerCase().slice(0, 12))) ||
-        (s.mpn && vLow.includes(s.mpn.toLowerCase()))
-      ));
-      if (matched) return matched.keepa_asin;
-      const first = skus.find((s) => s.keepa_asin);
-      return first ? first.keepa_asin : null;
+      const vLow = String(variantStr || "").trim().toLowerCase();
+      if (vLow) {
+        const exactLabel = skus.find((s) => s.label && s.label.trim().toLowerCase() === vLow);
+        if (exactLabel) return exactLabel.keepa_asin || null;
+        const mpnMatch = skus.find((s) => s.mpn && vLow.includes(s.mpn.trim().toLowerCase()));
+        if (mpnMatch) return mpnMatch.keepa_asin || null;
+      }
+      if (skus.length === 1) return skus[0].keepa_asin || null;
+      return null;
+    }
+
+    function matchActiveOdr(cfg, compName, variant, refDate) {
+      let best = null;
+      for (const odr of (cfg.active_odr || [])) {
+        if (odr.component !== compName) continue;
+        if (odr.valid_until && String(odr.valid_until) < refDate) continue;
+        const skuMatch = String(odr.sku_match || "").trim().toLowerCase();
+        if (skuMatch && !String(variant || "").toLowerCase().includes(skuMatch)) continue;
+        if (!best || Number(odr.amount_eur || 0) > Number(best.amount_eur || 0)) best = odr;
+      }
+      return best;
     }
 
     function retractionBadgeHtml(comp, refDateStr) {
@@ -500,65 +611,103 @@
       const diffDays = Math.round((dl - ref) / 86400000);
       if (diffDays < 0) return '<div class="badge b-wait" style="margin-top:4px;">Rétract. expirée</div>';
       const cls = diffDays <= 5 ? "b-ret-warn" : "b-ret-ok";
-      return `<div class="badge ${cls}">J-${diffDays} rétract.</div>`;
+      const est = comp.purchased.return_deadline_estimated ? " estim." : "";
+      return `<div class="badge ${cls}">J-${diffDays} rétract.${est}</div>`;
+    }
+
+    function filterDatesByRange(dates, rangeDays) {
+      if (!rangeDays || rangeDays <= 0 || dates.length <= 1) return dates;
+      const latest = new Date(dates[dates.length - 1] + "T00:00:00");
+      const cutoff = new Date(latest.getTime() - (rangeDays - 1) * 86400000);
+      const filtered = dates.filter((d) => new Date(d + "T00:00:00") >= cutoff);
+      return filtered.length ? filtered : dates;
     }
 
     let totalChartInstance = null;
     let compChartInstance = null;
     let tableRowsData = [];
     let currentSort = { key: "gapPct", asc: true };
+    let globalRangeDays = 30;
+    let activeCompIndex = 0;
+
+    function updateSortHeaders() {
+      document.querySelectorAll("th[data-sort]").forEach((th) => {
+        const ind = th.querySelector(".sort-ind");
+        if (th.dataset.sort === currentSort.key) {
+          th.classList.add("sorted");
+          if (ind) ind.textContent = currentSort.asc ? "▲" : "▼";
+        } else {
+          th.classList.remove("sorted");
+          if (ind) ind.textContent = "";
+        }
+      });
+    }
 
     function renderTable() {
+      updateSortHeaders();
       const tbody = document.getElementById("offersBody");
       const sorted = [...tableRowsData].sort((a, b) => {
         const av = a[currentSort.key];
         const bv = b[currentSort.key];
         if (typeof av === "string") return currentSort.asc ? av.localeCompare(bv) : bv.localeCompare(av);
-        return currentSort.asc ? av - bv : bv - av;
+        return currentSort.asc ? (av - bv) : (bv - av);
       });
       tbody.innerHTML = sorted.map((r) => {
         const g = groupMeta(r.group);
-        const li = linkInfo(r.url);
+        const urlSafe = safeUrl(r.url);
+        const li = linkInfo(urlSafe);
         let deltaHtml = '<div class="delta-flat">= stable</div>';
-        if (r.delta !== null) {
+        if (r.purchased) {
+          deltaHtml = `<div class="sub">payé ${escHtml(r.purchasedDate)}</div>`;
+        } else if (r.delta !== null) {
           if (r.delta < -0.005) deltaHtml = `<div class="delta-down">▼ ${fmtSignedEur(r.delta)}</div>`;
           else if (r.delta > 0.005) deltaHtml = `<div class="delta-up">▲ ${fmtSignedEur(r.delta)}</div>`;
         }
-        const shipTxt = r.shipping === 0 ? "Livraison offerte" : `dont ${fmtEur(r.shipping)} port`;
+        const shipTxt = r.purchased
+          ? `Chez ${escHtml(r.merchant)}`
+          : (r.shipping === 0 ? "Livraison offerte" : `dont ${fmtEur(r.shipping)} port`);
         const optPrefix = r.optional ? "[OPTION] " : "";
         const displayName = optPrefix + r.name.replace("(optionnel)", "").trim();
         const asinLinks = r.asin
           ? `<div class="quick-links">
-               <a class="mini-pill" href="https://keepa.com/#!product/4-${r.asin}" target="_blank" rel="noopener">Keepa</a>
-               <a class="mini-pill amz" href="https://www.amazon.de/dp/${r.asin}" target="_blank" rel="noopener">AMZ.de</a>
+               <a class="mini-pill" href="https://keepa.com/#!product/4-${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer">Keepa</a>
+               <a class="mini-pill amz" href="https://www.amazon.de/dp/${encodeURIComponent(r.asin)}" target="_blank" rel="noopener noreferrer">AMZ.de</a>
              </div>`
           : "";
+        const stockInfo = r.stockUnits !== null
+          ? ` · ${r.stockUnits} rest.`
+          : (r.merchantCount !== null ? ` · ${r.merchantCount} march.` : "");
+        const tierBadge = (!r.purchased && r.stockTier === "supplier")
+          ? `<span class="badge b-sup" title="${escHtml(r.stockText || "Sur commande")}">Fourn.</span>`
+          : ((!r.purchased && r.stockTier === "immediate") ? '<span class="badge b-imm">Stock</span>' : "");
+        const odrHtml = (!r.purchased && r.activeOdr)
+          ? `<div class="odr-note">Net ODR -${fmtEur(r.activeOdr.amount_eur, 0)} : ${fmtEur(r.total - r.activeOdr.amount_eur)}</div>`
+          : "";
         const critHtml = r.isCritical ? '<div class="badge b-crit">STOCK CRITIQUE</div>' : "";
-        const switchHtml = r.variantChanged ? '<div class="badge b-switch">⇄ autre réf.</div>' : "";
-        const boughtHtml = r.purchased ? '<div class="sub" style="color:#4ade80;">Acheté</div>' : "";
+        const switchHtml = (!r.purchased && r.variantChanged) ? '<div class="badge b-switch">⇄ autre réf.</div>' : "";
+        const gapColor = r.gapEur <= 0 ? "#4ade80" : (r.gapPct <= (r.watchMargin || 7) && !r.purchased ? "#fcd34d" : "#cbd5e1");
         return `
           <tr>
             <td>
               <div class="name">${escHtml(displayName)}</div>
-              <div class="sub">${escHtml(r.variant)}</div>
-              <div class="sub">${escHtml(r.merchant)} · relevé ${escHtml(r.date)}</div>
+              <div class="sub">${escHtml(r.variant || "—")}</div>
+              <div class="sub">${escHtml(r.merchant)} · ${escHtml(r.date)}${escHtml(stockInfo)}${tierBadge}</div>
               ${asinLinks}
             </td>
             <td><span class="badge ${g.cls}">${g.label}</span></td>
-            <td class="num"><strong>${fmtEur(r.total)}</strong><div class="sub">${shipTxt}</div>${deltaHtml}</td>
+            <td class="num"><strong>${fmtEur(r.total)}</strong><div class="sub">${shipTxt}</div>${deltaHtml}${odrHtml}</td>
             <td class="num"><strong>${fmtEur(r.target, 0)}</strong></td>
-            <td class="num" style="color:${r.gapEur <= 0 ? "#4ade80" : (r.gapPct <= 7 ? "#fcd34d" : "#cbd5e1")};font-weight:700;">
+            <td class="num" style="color:${gapColor};font-weight:700;">
               ${fmtPct(r.gapPct)}<div class="sub">${fmtSignedEur(r.gapEur)}</div>
             </td>
             <td class="num">${fmtEur(r.avg30, 0)}<div class="sub">Min ${fmtEur(r.histLow)}</div></td>
             <td>
-              <span class="badge ${r.statusCls}">${r.status}</span>
+              <span class="badge ${r.statusCls}">${escHtml(r.status)}</span>
               ${critHtml}
               ${switchHtml}
-              ${boughtHtml}
               ${r.retractHtml}
             </td>
-            <td><a class="btn-link ${li.cls}" href="${escHtml(r.url)}" target="_blank" rel="noopener">${li.label}</a></td>
+            <td>${urlSafe !== "#" ? `<a class="btn-link ${li.cls}" href="${escHtml(urlSafe)}" target="_blank" rel="noopener noreferrer">${li.label}</a>` : "—"}</td>
           </tr>
         `;
       }).join("");
@@ -572,28 +721,35 @@
         return;
       }
       tbody.innerHTML = variants.map((v, idx) => {
-        const li = linkInfo(v.url);
-        const shipTxt = v.shipping_eur === 0 ? "port offert" : `dont ${fmtEur(v.shipping_eur)} port`;
-        const deltaTxt = idx === 0
-          ? '<span class="badge b-buy">Meilleure</span>'
-          : `<span class="delta-up">+${fmtEur(v.delta_vs_cheapest_eur)}</span>`;
-        const tierBadge = v.stock_tier === "supplier"
-          ? `<span class="badge b-sup" title="${escHtml(v.stock_text || 'Sur commande fournisseur')}">Fourn.</span>`
-          : (v.stock_tier === "immediate" ? '<span class="badge b-imm">Stock</span>' : "");
+        const isInStock = v.in_stock !== false && v.best_total_eur !== null;
+        const urlSafe = safeUrl(v.url);
+        const li = linkInfo(urlSafe);
+        const shipTxt = isInStock ? (v.shipping_eur === 0 ? "port offert" : `dont ${fmtEur(v.shipping_eur)} port`) : "";
+        let deltaTxt = '<span class="badge b-oos">Rupture</span>';
+        if (isInStock) {
+          deltaTxt = idx === 0
+            ? '<span class="badge b-buy">Meilleure</span>'
+            : `<span class="delta-up">+${fmtEur(v.delta_vs_cheapest_eur)}</span>`;
+        }
+        const tierBadge = !isInStock
+          ? '<span class="badge b-oos" style="margin-left:4px;">Rupture</span>'
+          : (v.stock_tier === "supplier"
+            ? `<span class="badge b-sup" title="${escHtml(v.stock_text || 'Sur commande fournisseur')}">Fourn.</span>`
+            : (v.stock_tier === "immediate" ? '<span class="badge b-imm">Stock</span>' : ""));
         const keepaBtn = v.keepa_asin
-          ? ` <a class="mini-pill" href="https://keepa.com/#!product/4-${v.keepa_asin}" target="_blank" rel="noopener">Keepa</a> <a class="mini-pill amz" href="https://www.amazon.de/dp/${v.keepa_asin}" target="_blank" rel="noopener">AMZ.de</a>`
+          ? ` <a class="mini-pill" href="https://keepa.com/#!product/4-${encodeURIComponent(v.keepa_asin)}" target="_blank" rel="noopener noreferrer">Keepa</a> <a class="mini-pill amz" href="https://www.amazon.de/dp/${encodeURIComponent(v.keepa_asin)}" target="_blank" rel="noopener noreferrer">AMZ.de</a>`
           : "";
         return `
-          <tr>
+          <tr class="${isInStock ? "" : "oos-row"}">
             <td>
               <div class="name" style="font-size:12.5px;">${escHtml(v.sku_label)}</div>
               <div class="sub">EAN : ${escHtml(v.ean || "—")} · source : ${escHtml(v.source)}</div>
             </td>
             <td>${escHtml(v.merchant)}${tierBadge}</td>
-            <td class="num"><strong>${fmtEur(v.best_total_eur)}</strong><div class="sub">${shipTxt}</div></td>
+            <td class="num">${isInStock ? `<strong>${fmtEur(v.best_total_eur)}</strong><div class="sub">${shipTxt}</div>` : "—"}</td>
             <td class="num">${deltaTxt}</td>
             <td class="num">${v.in_stock_merchants_count}</td>
-            <td><a class="btn-link ${li.cls}" href="${escHtml(v.url)}" target="_blank" rel="noopener">${li.label}</a>${keepaBtn}</td>
+            <td>${urlSafe !== "#" ? `<a class="btn-link ${li.cls}" href="${escHtml(urlSafe)}" target="_blank" rel="noopener noreferrer">${li.label}</a>` : ""}${keepaBtn}</td>
           </tr>
         `;
       }).join("");
@@ -604,11 +760,9 @@
       const entries = Object.entries(variantsData.components).filter(([, v]) => (v.variants || []).length > 0);
       if (!entries.length) return;
       document.getElementById("variantsCard").style.display = "block";
-      document.getElementById("variantsMeta").textContent =
-        `Snapshot du ${variantsData.date || "—"}`;
+      document.getElementById("variantsMeta").textContent = `Snapshot du ${variantsData.date || "—"}`;
       const pillsEl = document.getElementById("variantPills");
       pillsEl.innerHTML = "";
-      // Default to RTX 5070 Ti if present (most interesting multi-variant), else first entry
       let defaultIdx = entries.findIndex(([name]) => name.includes("5070 Ti"));
       if (defaultIdx < 0) defaultIdx = 0;
 
@@ -626,9 +780,85 @@
       renderVariantsTable(entries[defaultIdx][0], entries[defaultIdx][1]);
     }
 
+    function initCartSimulator(cfg, variantsData) {
+      if (!variantsData || !variantsData.components) return;
+      const watchingMand = cfg.components.filter((c) => !c.optional && (c.status || "watching") === "watching");
+      const bestByComp = {};
+      const byMerchant = {};
+      for (const comp of watchingMand) {
+        const entry = variantsData.components[comp.name];
+        const vars = ((entry && entry.variants) || []).filter((v) => v.in_stock !== false && v.best_total_eur !== null);
+        if (!vars.length) continue;
+        const best = vars.reduce((a, b) => (a.best_total_eur <= b.best_total_eur ? a : b));
+        bestByComp[comp.name] = best;
+        for (const v of vars) {
+          if (!v.merchant || v.merchant === "—") continue;
+          if (!byMerchant[v.merchant]) byMerchant[v.merchant] = {};
+          const cur = byMerchant[v.merchant][comp.name];
+          if (!cur || v.price_eur < cur.price_eur) byMerchant[v.merchant][comp.name] = v;
+        }
+      }
+      const merchants = Object.keys(byMerchant).filter((m) => Object.keys(byMerchant[m]).length >= 2).sort();
+      if (!merchants.length) return;
+
+      const card = document.getElementById("simCard");
+      const sel = document.getElementById("simMerchant");
+      const valInput = document.getElementById("simValue");
+      const unitSel = document.getElementById("simUnit");
+      const resEl = document.getElementById("simResult");
+      card.style.display = "block";
+      sel.innerHTML = merchants.map((m) => `<option value="${escHtml(m)}">${escHtml(m)} (${Object.keys(byMerchant[m]).length} pièces)</option>`).join("");
+
+      function recompute() {
+        const m = sel.value;
+        const items = byMerchant[m] || {};
+        const names = Object.keys(items);
+        const prodSum = names.reduce((acc, n) => acc + Number(items[n].price_eur || 0), 0);
+        const maxShip = names.reduce((acc, n) => Math.max(acc, Number(items[n].shipping_eur || 0)), 0);
+        const indSum = names.reduce((acc, n) => acc + Number(bestByComp[n].best_total_eur || 0), 0);
+        const tgtSum = names.reduce((acc, n) => {
+          const c = cfg.components.find((x) => x.name === n);
+          return acc + Number(c ? c.target_price_eur : 0);
+        }, 0);
+        const discRaw = Math.max(0, parseFloat(valInput.value) || 0);
+        const discEur = unitSel.value === "pct" ? (prodSum * Math.min(discRaw, 100) / 100) : Math.min(discRaw, prodSum);
+        const netTotal = prodSum + maxShip - discEur;
+        const deltaInd = netTotal - indSum;
+        const deltaTgt = netTotal - tgtSum;
+        const indCls = deltaInd < 0 ? "delta-down" : "delta-up";
+        const tgtCls = deltaTgt <= 0 ? "delta-down" : "delta-up";
+        resEl.innerHTML = `
+          <div><strong>${escHtml(m)}</strong> — ${names.length} pièce(s) : ${escHtml(names.join(", "))}</div>
+          <div style="margin-top:6px;">
+            Produits : <strong>${fmtEur(prodSum)}</strong> + port unique <strong>${fmtEur(maxShip)}</strong> − remise <strong>${fmtEur(discEur)}</strong>
+            = <strong>${fmtEur(netTotal)}</strong>
+          </div>
+          <div style="margin-top:4px;">
+            vs meilleurs unitaires (${fmtEur(indSum)}) : <span class="${indCls}">${fmtSignedEur(deltaInd)}</span> ·
+            vs cibles cumulées (${fmtEur(tgtSum, 0)}) : <span class="${tgtCls}">${fmtSignedEur(deltaTgt)}</span>
+          </div>
+        `;
+      }
+
+      sel.addEventListener("change", recompute);
+      valInput.addEventListener("input", recompute);
+      unitSel.addEventListener("change", recompute);
+      recompute();
+    }
+
+    function showChartFallback(boxId, msg) {
+      const box = document.getElementById(boxId);
+      if (box) box.innerHTML = `<div class="chart-fallback">${escHtml(msg)}</div>`;
+    }
+
     function drawTotalChart(dates, seriesTotals, targetTotal) {
-      if (typeof Chart === "undefined") return;
-      const ctx = document.getElementById("totalChart").getContext("2d");
+      if (typeof Chart === "undefined") {
+        showChartFallback("totalChartBox", "Chart.js local indisponible (vérifier ./assets/chart.umd.min.js).");
+        return;
+      }
+      const canvas = document.getElementById("totalChart");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
       if (totalChartInstance) totalChartInstance.destroy();
       totalChartInstance = new Chart(ctx, {
         type: "line",
@@ -690,7 +920,12 @@
 
     function drawComponentChart(comp, rows, dates) {
       document.getElementById("compChartTitle").textContent = comp.name;
-      if (typeof Chart === "undefined") return;
+      if (typeof Chart === "undefined") {
+        showChartFallback("compChartBox", "Chart.js local indisponible (vérifier ./assets/chart.umd.min.js).");
+        return;
+      }
+      const canvas = document.getElementById("compChart");
+      if (!canvas) return;
       const byDate = {};
       const byDateRow = {};
       rows.filter((r) => r.component === comp.name).forEach((r) => {
@@ -698,41 +933,52 @@
         byDateRow[r.date] = r;
       });
       const values = dates.map((d) => byDate[d] ?? null);
-      const ctx = document.getElementById("compChart").getContext("2d");
+      const ctx = canvas.getContext("2d");
       if (compChartInstance) compChartInstance.destroy();
+      const datasets = [
+        {
+          label: "Prix relevé (€)",
+          data: values,
+          borderColor: "#38bdf8",
+          backgroundColor: "rgba(56, 189, 248, 0.14)",
+          borderWidth: 2.5,
+          tension: 0.25,
+          fill: true,
+          spanGaps: true,
+          pointRadius: 4
+        },
+        {
+          label: `Cible (${fmtEur(comp.target_price_eur, 0)})`,
+          data: dates.map(() => comp.target_price_eur),
+          borderColor: "#22c55e",
+          borderDash: [6, 5],
+          borderWidth: 2,
+          pointRadius: 0
+        },
+        {
+          label: `Moy. 30j (${fmtEur(comp.market_avg_30d_eur, 0)})`,
+          data: dates.map(() => comp.market_avg_30d_eur),
+          borderColor: "#818cf8",
+          borderDash: [3, 4],
+          borderWidth: 1.8,
+          pointRadius: 0
+        }
+      ];
+      if (comp.historical_low_eur) {
+        datasets.push({
+          label: `Min hist. (${fmtEur(comp.historical_low_eur)})`,
+          data: dates.map(() => comp.historical_low_eur),
+          borderColor: "#f59e0b",
+          borderDash: [2, 3],
+          borderWidth: 1.4,
+          pointRadius: 0
+        });
+      }
       compChartInstance = new Chart(ctx, {
         type: "line",
         data: {
           labels: dates.map((d) => d.slice(5).split("-").reverse().join("/")),
-          datasets: [
-            {
-              label: "Prix relevé (€)",
-              data: values,
-              borderColor: "#38bdf8",
-              backgroundColor: "rgba(56, 189, 248, 0.14)",
-              borderWidth: 2.5,
-              tension: 0.25,
-              fill: true,
-              spanGaps: true,
-              pointRadius: 4
-            },
-            {
-              label: `Cible (${fmtEur(comp.target_price_eur, 0)})`,
-              data: dates.map(() => comp.target_price_eur),
-              borderColor: "#22c55e",
-              borderDash: [6, 5],
-              borderWidth: 2,
-              pointRadius: 0
-            },
-            {
-              label: `Moy. 30j (${fmtEur(comp.market_avg_30d_eur, 0)})`,
-              data: dates.map(() => comp.market_avg_30d_eur),
-              borderColor: "#818cf8",
-              borderDash: [3, 4],
-              borderWidth: 1.8,
-              pointRadius: 0
-            }
-          ]
+          datasets
         },
         options: {
           responsive: true,
@@ -746,7 +992,12 @@
                   if (c.datasetIndex !== 0) return [];
                   const r = byDateRow[dates[c.dataIndex]];
                   if (!r) return [];
-                  return [`Marchand : ${r.merchant}`, `Réf. : ${r.variant}`];
+                  const gap = r.total_eur - comp.target_price_eur;
+                  return [
+                    `Écart cible : ${fmtSignedEur(gap)}`,
+                    `Marchand : ${r.merchant}`,
+                    `Réf. : ${r.variant}`
+                  ];
                 }
               }
             }
@@ -804,7 +1055,7 @@
         if (offline) {
           showBanner(
             `Mode hors-ligne embarqué — relevé du <strong>${escHtml(generatedDate || "—")}</strong>. ` +
-            `Double-clic <code>file://</code> fonctionnel sans serveur.`,
+            `Double-clic <code>file://</code> fonctionnel sans serveur ni connexion Internet.`,
             true
           );
         }
@@ -813,6 +1064,8 @@
         const latestDate = dates[dates.length - 1] || "—";
         const prevDate = dates.length >= 2 ? dates[dates.length - 2] : null;
         const critSet = new Set((stateData && stateData.critical_stock_components) || []);
+        const stateUnits = (stateData && stateData.stock_units) || {};
+        const stateCounts = (stateData && stateData.reliable_in_stock_counts) || {};
 
         document.getElementById("lastUpdate").textContent =
           `Dernier relevé : ${latestDate} · ${dates.length} jour(s) d'historique`;
@@ -823,7 +1076,8 @@
         rows.forEach((r) => { byDateComp[`${r.date}||${r.component}`] = r; });
 
         let remaining = 0;
-        let spent = 0;
+        let spentMandatory = 0;
+        let spentOptional = 0;
         let targetMandatoryWatching = 0;
         let targetMandatoryAll = 0;
         let boughtMandatory = 0;
@@ -832,40 +1086,113 @@
         let watchCount = 0;
         let critCount = 0;
 
+        const noyauBoughtActive = [];
+        const noyauWatching = [];
+
         tableRowsData = [];
         for (const comp of cfg.components) {
           const isMand = !comp.optional;
-          const isWatching = (comp.status || "watching") === "watching";
+          const statusKey = comp.status || "watching";
+          const isWatching = statusKey === "watching";
           if (isMand) {
             totalMandatory++;
             targetMandatoryAll += comp.target_price_eur;
             if (!isWatching) {
               boughtMandatory++;
-              spent += (comp.purchased && comp.purchased.price_eur) ? comp.purchased.price_eur : 0;
+              spentMandatory += (comp.purchased && comp.purchased.price_eur) ? comp.purchased.price_eur : 0;
+            }
+          } else if (!isWatching && comp.purchased && comp.purchased.price_eur) {
+            spentOptional += comp.purchased.price_eur;
+          }
+
+          if (isMand && comp.buy_group === "noyau_14j") {
+            if (isWatching) {
+              noyauWatching.push(comp.name);
+            } else if (comp.purchased && comp.purchased.return_deadline && latestDate !== "—") {
+              const dl = new Date(comp.purchased.return_deadline + "T00:00:00");
+              const ref = new Date(latestDate + "T00:00:00");
+              if (dl >= ref) noyauBoughtActive.push(comp.name);
             }
           }
+
           const latestRow = byDateComp[`${latestDate}||${comp.name}`] ||
             rows.filter((r) => r.component === comp.name).slice(-1)[0];
           const prevRow = prevDate ? byDateComp[`${prevDate}||${comp.name}`] : null;
+
+          if (!isWatching && comp.purchased) {
+            const paid = Number(comp.purchased.price_eur || 0);
+            const gapEur = paid - comp.target_price_eur;
+            const gapPct = comp.target_price_eur > 0 ? (gapEur / comp.target_price_eur) * 100 : 0;
+            const badgeLabel = statusKey === "received" ? "REÇU" : "COMMANDÉ";
+            tableRowsData.push({
+              name: comp.name,
+              optional: !!comp.optional,
+              group: comp.buy_group || "passif",
+              variant: comp.purchased.variant || (latestRow ? latestRow.variant : ""),
+              merchant: comp.purchased.merchant || "",
+              date: comp.purchased.date || "",
+              purchasedDate: comp.purchased.received_date || comp.purchased.order_date || comp.purchased.date || "",
+              shipping: 0,
+              total: paid,
+              delta: null,
+              target: comp.target_price_eur,
+              gapEur,
+              gapPct,
+              avg30: comp.market_avg_30d_eur,
+              histLow: comp.historical_low_eur,
+              status: badgeLabel,
+              statusRank: 3,
+              statusCls: "b-buy",
+              url: comp.purchased.url || (latestRow ? latestRow.url : ""),
+              asin: findAsinForComponent(comp, comp.purchased.variant || ""),
+              isCritical: false,
+              variantChanged: false,
+              stockUnits: null,
+              merchantCount: null,
+              stockTier: null,
+              stockText: null,
+              activeOdr: null,
+              watchMargin: rules.watch_margin_pct ?? 7,
+              purchased: true,
+              retractHtml: retractionBadgeHtml(comp, latestDate !== "—" ? latestDate : (comp.purchased.date || ""))
+            });
+            continue;
+          }
+
           if (!latestRow) continue;
 
+          const latestDt = new Date(latestDate + "T00:00:00");
+          const cutoff7 = new Date(latestDt.getTime() - 6 * 86400000);
+          const hist7 = rows
+            .filter((r) => r.component === comp.name && new Date(r.date + "T00:00:00") >= cutoff7 && r.date <= latestDate)
+            .map((r) => r.total_eur);
+          const rollingMax7d = hist7.length ? Math.max(...hist7) : null;
+
           const total = latestRow.total_eur;
-          const delta = prevRow ? (total - prevRow.total_eur) : null;
+          const prevTotal = prevRow ? prevRow.total_eur : null;
+          const delta = prevTotal !== null ? (total - prevTotal) : null;
           const gapEur = total - comp.target_price_eur;
           const gapPct = comp.target_price_eur > 0 ? (gapEur / comp.target_price_eur) * 100 : 0;
-          const st = evalStatus(total, comp, rules);
-          const isCritical = isWatching && isMand && critSet.has(comp.name);
+          const st = evalStatus(total, comp, rules, prevTotal, rollingMax7d);
+          const isCritical = isMand && critSet.has(comp.name);
           const normVar = (s) => String(s || "").trim().toLowerCase();
           const variantChanged = !!(prevRow && normVar(prevRow.variant) !== normVar(latestRow.variant));
 
-          if (isWatching) {
-            if (st.label === "ACHETER") buyCount++;
-            if (st.label === "SURVEILLER") watchCount++;
-            if (isCritical) critCount++;
-            if (isMand) {
-              remaining += total;
-              targetMandatoryWatching += comp.target_price_eur;
-            }
+          const vEntry = variantsData && variantsData.components && variantsData.components[comp.name];
+          const matchedVar = vEntry && (vEntry.variants || []).find(
+            (v) => v.in_stock !== false && v.merchant === latestRow.merchant && Math.abs((v.best_total_eur || 0) - total) < 0.02
+          );
+          const stockUnits = Object.prototype.hasOwnProperty.call(stateUnits, comp.name) ? stateUnits[comp.name] : null;
+          const merchantCount = Object.prototype.hasOwnProperty.call(stateCounts, comp.name)
+            ? stateCounts[comp.name]
+            : (matchedVar ? matchedVar.in_stock_merchants_count : null);
+
+          if (st.label === "ACHETER") buyCount++;
+          if (st.label === "SURVEILLER") watchCount++;
+          if (isCritical) critCount++;
+          if (isMand) {
+            remaining += total;
+            targetMandatoryWatching += comp.target_price_eur;
           }
 
           tableRowsData.push({
@@ -875,6 +1202,7 @@
             variant: latestRow.variant,
             merchant: latestRow.merchant,
             date: latestRow.date,
+            purchasedDate: "",
             shipping: latestRow.shipping_eur,
             total,
             delta,
@@ -884,18 +1212,32 @@
             avg30: comp.market_avg_30d_eur,
             histLow: comp.historical_low_eur,
             status: st.label,
+            statusRank: st.rank,
             statusCls: st.cls,
             url: latestRow.url,
             asin: findAsinForComponent(comp, latestRow.variant),
             isCritical,
             variantChanged,
-            purchased: !isWatching,
-            retractHtml: retractionBadgeHtml(comp, latestDate)
+            stockUnits,
+            merchantCount,
+            stockTier: matchedVar ? matchedVar.stock_tier : null,
+            stockText: matchedVar ? matchedVar.stock_text : null,
+            activeOdr: matchActiveOdr(cfg, comp.name, latestRow.variant, latestDate),
+            watchMargin: rules.watch_margin_pct ?? 7,
+            purchased: false,
+            retractHtml: ""
           });
+        }
+
+        if (noyauBoughtActive.length && noyauWatching.length) {
+          const nb = document.getElementById("noyauBanner");
+          nb.innerHTML = `<strong>Rappel fenêtre POST (Noyau 14j) :</strong> pièce(s) achetée(s) avec rétractation active (${escHtml(noyauBoughtActive.join(", "))}) — il reste à commander <strong>${escHtml(noyauWatching.join(", "))}</strong> pour tester le démarrage avant l'échéance.`;
+          nb.style.display = "block";
         }
 
         const gapTotal = remaining - targetMandatoryWatching;
         const gapTotalPct = targetMandatoryWatching > 0 ? (gapTotal / targetMandatoryWatching) * 100 : 0;
+        const optSub = spentOptional > 0 ? ` (+ ${fmtEur(spentOptional, 0)} opt.)` : "";
 
         document.getElementById("kpis").innerHTML = `
           <div class="kpi">
@@ -905,8 +1247,8 @@
           </div>
           <div class="kpi">
             <div class="kpi-label">Déjà dépensé</div>
-            <div class="kpi-val" style="color:${spent > 0 ? "#4ade80" : "#e2e8f0"};">${fmtEur(spent, 0)}</div>
-            <div class="kpi-sub">Progression : ${boughtMandatory} / ${totalMandatory} pièces</div>
+            <div class="kpi-val" style="color:${spentMandatory > 0 ? "#4ade80" : "#e2e8f0"};">${fmtEur(spentMandatory, 0)}</div>
+            <div class="kpi-sub">Progression : ${boughtMandatory} / ${totalMandatory} pièces${optSub}</div>
           </div>
           <div class="kpi">
             <div class="kpi-label">Écart vs cibles</div>
@@ -920,16 +1262,34 @@
           </div>
         `;
 
-        const seriesTotals = dates.map((d) => {
+        // Carry-forward missing component prices so a temporary stockout never creates a fake drop
+        const lastKnownByComp = {};
+        const fullSeriesTotals = dates.map((d) => {
           let sum = 0;
           for (const comp of cfg.components) {
             if (comp.optional || (comp.status || "watching") !== "watching") continue;
             const r = byDateComp[`${d}||${comp.name}`];
-            if (r) sum += r.total_eur;
+            if (r && !Number.isNaN(r.total_eur)) lastKnownByComp[comp.name] = r.total_eur;
+            if (lastKnownByComp[comp.name] !== undefined) sum += lastKnownByComp[comp.name];
           }
           return Math.round(sum * 100) / 100;
         });
-        drawTotalChart(dates, seriesTotals, targetMandatoryWatching);
+
+        function renderChartsForRange() {
+          const filteredDates = filterDatesByRange(dates, globalRangeDays);
+          const startIdx = dates.length - filteredDates.length;
+          drawTotalChart(filteredDates, fullSeriesTotals.slice(startIdx), targetMandatoryWatching);
+          if (cfg.components.length) drawComponentChart(cfg.components[activeCompIndex], rows, filteredDates);
+        }
+
+        document.querySelectorAll("#rangePills .pill-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            document.querySelectorAll("#rangePills .pill-btn").forEach((b) => b.classList.remove("active"));
+            btn.classList.add("active");
+            globalRangeDays = parseInt(btn.dataset.range, 10) || 0;
+            renderChartsForRange();
+          });
+        });
 
         const pillsEl = document.getElementById("compPills");
         cfg.components.forEach((comp, idx) => {
@@ -939,11 +1299,13 @@
           btn.addEventListener("click", () => {
             pillsEl.querySelectorAll(".pill-btn").forEach((b) => b.classList.remove("active"));
             btn.classList.add("active");
-            drawComponentChart(comp, rows, dates);
+            activeCompIndex = idx;
+            const filteredDates = filterDatesByRange(dates, globalRangeDays);
+            drawComponentChart(comp, rows, filteredDates);
           });
           pillsEl.appendChild(btn);
         });
-        if (cfg.components.length) drawComponentChart(cfg.components[0], rows, dates);
+        renderChartsForRange();
 
         document.querySelectorAll("th[data-sort]").forEach((th) => {
           th.addEventListener("click", () => {
@@ -955,12 +1317,15 @@
         });
         renderTable();
         initVariantsSection(variantsData);
+        initCartSimulator(cfg, variantsData);
       } catch (err) {
         showBanner(`Impossible de charger les données du dépôt (${escHtml(err.message)}).`);
       }
     }
 
-    init();
+    if (typeof document !== "undefined") {
+      init();
+    }
   </script>
 </body>
 </html>

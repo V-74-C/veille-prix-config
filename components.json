@@ -2,7 +2,7 @@
   "currency": "EUR",
   "region": "FR",
   "pricing_rules": {
-    "auto_update_targets": true,
+    "auto_update_targets": false,
     "window_days": 30,
     "target_discount_pct": 8,
     "min_days_for_rolling_avg": 7
@@ -18,7 +18,7 @@
       "optional": false,
       "market_avg_30d_eur": 191,
       "historical_low_eur": 176.88,
-      "target_price_eur": 176,
+      "target_price_eur": 165,
       "max_price_eur": null,
       "notes": "Modèle The Tower 600 édition Bumblebee (jaune/noir) uniquement, neuf, frais de port inclus. Exclure The Tower 300 et les autres coloris."
     },
@@ -29,7 +29,7 @@
       "optional": false,
       "market_avg_30d_eur": 451,
       "historical_low_eur": 408.9,
-      "target_price_eur": 415,
+      "target_price_eur": 395,
       "max_price_eur": null,
       "notes": "Neuf en version boîte (boxed) de préférence ; signaler dans la colonne variant si l'offre est une version Tray."
     },
@@ -43,7 +43,7 @@
       "optional": false,
       "market_avg_30d_eur": 213,
       "historical_low_eur": 212.75,
-      "target_price_eur": 196,
+      "target_price_eur": 185,
       "max_price_eur": null,
       "notes": "Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M)."
     },
@@ -58,7 +58,7 @@
       "optional": false,
       "market_avg_30d_eur": 1571,
       "historical_low_eur": 1570.0,
-      "target_price_eur": 1445,
+      "target_price_eur": 1460,
       "max_price_eur": null,
       "notes": "Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les 3 références."
     },
@@ -72,7 +72,7 @@
       "optional": false,
       "market_avg_30d_eur": 704,
       "historical_low_eur": 699.9,
-      "target_price_eur": 648,
+      "target_price_eur": 660,
       "max_price_eur": null,
       "notes": "Noir, kit 2x16 Go CL30 certifié AMD EXPO (vérifier la réf. exacte pour Corsair Vengeance)."
     },
@@ -83,7 +83,7 @@
       "optional": false,
       "market_avg_30d_eur": 252,
       "historical_low_eur": 247.8,
-      "target_price_eur": 232,
+      "target_price_eur": 225,
       "max_price_eur": null,
       "notes": "Coloris noir, version NON-RGB uniquement (ventilateurs sans RGB). Exclure impérativement toute version 'Kraken Elite 360 RGB'. Préciser la révision (standard ou 2024) dans la colonne variant."
     },
@@ -97,7 +97,7 @@
       "optional": true,
       "market_avg_30d_eur": 465,
       "historical_low_eur": 440.0,
-      "target_price_eur": 428,
+      "target_price_eur": 350,
       "max_price_eur": null,
       "notes": "Optionnel (en complément du SSD 1 To existant). Version sans dissipateur (heatsink) uniquement."
     },
@@ -111,7 +111,7 @@
       "optional": false,
       "market_avg_30d_eur": 148,
       "historical_low_eur": 142.49,
-      "target_price_eur": 136,
+      "target_price_eur": 120,
       "max_price_eur": null,
       "notes": "Neuf, révision ATX 3.1 avec câble natif 12V-2x6. Exclure les anciennes révisions RM850x (2021) ou GX-850 ATX 2.x."
     }

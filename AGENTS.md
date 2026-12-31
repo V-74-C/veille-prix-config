@@ -66,3 +66,9 @@ Ces instructions s'appliquent à toutes les exécutions de veille prix (matin 10
 | Alimentation 850W ATX 3.1 — Corsair | RM850x (2024) `CP-9020270-EU` · EAN `840006667445` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445) · [Alternate.fr](https://www.alternate.fr/Corsair/RM850x-2024-alimentation-modulaire-850-watt/html/product/100069063) |
 | Alimentation 850W ATX 3.1 — Seasonic | Focus GX-850 ATX 3.1 · EAN `4711173878438` | [Comparateur-Gamer](https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438) |
 | Offres groupées & codes promo panier | Codes promo actifs (TopAchat) | [TopAchat Bons plans](https://www.topachat.com/bon-plan) |
+
+## 7. Protection des prix cibles calibrés (`auto_update_targets: false`)
+
+Lorsque `pricing_rules.auto_update_targets` vaut `false` dans `components.json` :
+1. **Statistiques de marché vs prix cibles** : continuer à mettre à jour `historical_low_eur` et `market_avg_30d_eur` à partir des relevés fiables (matin 10h00 et contrôle du soir 18h30), mais **ne jamais écraser ni recalculer `target_price_eur`** automatiquement (ni le matin, ni le soir).
+2. **Déclenchement `ACHETER` strict** : évaluer le statut `ACHETER` uniquement sur `total_eur <= target_price_eur` (hors offre groupée exceptionnelle `>= 10 %` sur cibles cumulées). Ne **pas** déclencher `ACHETER` via la règle alternative `-5 %` par rapport à `market_avg_30d_eur`, afin d'éviter toute fausse alerte sur les composants en bulle ou optionnels (ex. SSD 2 To optionnel).

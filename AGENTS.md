@@ -26,7 +26,7 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Les con
    ```
    - Met à jour [`last_run_state.json`](last_run_state.json) (préserve `stock_units` et `reliable_in_stock_counts` en intra-journée, réinitialise les unités d'un jour à l'autre), [`variants_latest.json`](variants_latest.json) (variantes en stock + en rupture), [`runs_log.jsonl`](runs_log.jsonl) (historique compact des exécutions) et l'embed hors-ligne de [`index.html`](index.html).
    - Évite tout commit inutile lors des flashs midi/soir calmes (`alerte_soir: false` → `files_modified: []`).
-   - Détecte automatiquement un changement de référence (`⇄ autre réf.` vs J-1), affiche les codes promo/deals détectés, le preheader Gmail, les tendances 7j, le repère `= MIN !` et expose une notification push opt-in (ntfy et/ou webhook compatible Discord **et** Slack) via `VEILLE_NTFY_URL` / `VEILLE_WEBHOOK_URL` uniquement sur nouvelles alertes (`--no-push` pour désactiver).
+   - Détecte automatiquement un changement de référence (`⇄ autre réf.` vs J-1), affiche une ligne `Total obligatoires`, un bloc unifié `Optimisations & bons plans` sous les tableaux (paniers groupés, codes promo sitewide / sélection TopAchat agrégée sans coupure de mot, deals FR/DE), le preheader Gmail, les tendances 7j, le repère `NOUVEAU MIN` / `= MIN` (actif dès `min_days_for_rolling_avg`) et expose une notification push opt-in (ntfy et/ou webhook compatible Discord **et** Slack) via `VEILLE_NTFY_URL` / `VEILLE_WEBHOOK_URL` uniquement sur nouvelles alertes (`--no-push` pour désactiver).
 5. **Validation bloquante avant commit / Gmail** :
    ```bash
    python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html --check-targets-ref HEAD

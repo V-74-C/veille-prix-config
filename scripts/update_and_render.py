@@ -33,6 +33,7 @@ from common import (  # noqa: E402
     fmt_pct,
     fmt_signed_eur,
     parse_iso_dt,
+    truncate_words,
 )
 
 BUY_GROUP_LABELS = {
@@ -162,8 +163,12 @@ def _build_sources_footer_from_snapshot(snapshot: dict[str, Any] | None, run_dat
     return " · ".join(parts) + "."
 
 
-def build_row_html(item: dict[str, Any], alt_bg: bool, watch_margin_pct: float = 7.0) -> str:
-    bg = "#f8fafc" if alt_bg else "#ffffff"
+def build_row_html(
+    item: dict[str, Any],
+    alt_bg: bool,
+    watch_margin_pct: float = 7.0,
+    show_equal_min: bool = False,
+) -> str:
     comp = item["comp"]
     row = item["row"]
     total = float(row["total_eur"])
@@ -178,26 +183,40 @@ def build_row_html(item: dict[str, Any], alt_bg: bool, watch_margin_pct: float =
     odr = item.get("active_odr")
     stock_units = item.get("stock_units")
     rolling_max_7d = item.get("rolling_max_7d")
+    is_new_low = bool(item.get("is_new_low", False))
+
+    if status == "ACHETER":
+        bg = "#f0fdf4"
+        accent_border = "3px solid #16a34a"
+    elif critical:
+        bg = "#fffafb"
+        accent_border = "3px solid #dc2626"
+    elif status == "SURVEILLER":
+        bg = "#fafbfc" if alt_bg else "#ffffff"
+        accent_border = "3px solid #f59e0b"
+    else:
+        bg = "#fafbfc" if alt_bg else "#ffffff"
+        accent_border = "3px solid transparent"
 
     g_key = comp.get("buy_group", "passif")
     g_label, g_bg, g_fg = BUY_GROUP_LABELS.get(g_key, BUY_GROUP_LABELS["passif"])
     group_pill = (
-        f'<span style="display:inline-block;margin-top:4px;padding:1px 6px;border-radius:4px;'
-        f'background-color:{g_bg};color:{g_fg};font-size:10px;font-weight:600;">{esc(g_label)}</span>'
+        f' <span style="display:inline-block;padding:1px 5px;border-radius:4px;'
+        f'background-color:{g_bg};color:{g_fg};font-size:9px;font-weight:600;vertical-align:middle;">{esc(g_label)}</span>'
     )
 
-    ship_txt = "Livraison offerte" if ship == 0 else f"dont {fmt_eur(ship)} port"
+    ship_txt = "Port offert" if ship == 0 else f"dont {fmt_eur(ship)} port"
 
     if prev_total is None:
-        delta_html = '<div style="font-size:10px;color:#94a3b8;margin-top:3px;">nouveau</div>'
+        delta_html = '<div style="font-size:10px;color:#94a3b8;margin-top:2px;">nouveau</div>'
     else:
         diff = round(total - prev_total, 2)
         if abs(diff) < 0.01:
-            delta_html = '<div style="font-size:10px;color:#64748b;margin-top:3px;">= stable</div>'
+            delta_html = '<div style="font-size:10px;color:#94a3b8;margin-top:2px;">= J-1</div>'
         elif diff < 0:
-            delta_html = f'<div style="font-size:10px;color:#15803d;font-weight:700;margin-top:3px;">▼ {esc(fmt_signed_eur(diff))}</div>'
+            delta_html = f'<div style="font-size:10px;color:#15803d;font-weight:700;margin-top:2px;">▼ {esc(fmt_signed_eur(diff))}</div>'
         else:
-            delta_html = f'<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:3px;">▲ {esc(fmt_signed_eur(diff))}</div>'
+            delta_html = f'<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:2px;">▲ {esc(fmt_signed_eur(diff))}</div>'
 
     trend_7d_html = ""
     if rolling_max_7d and rolling_max_7d > 0:
@@ -220,36 +239,52 @@ def build_row_html(item: dict[str, Any], alt_bg: bool, watch_margin_pct: float =
     gap_eur = round(total - target, 2)
     gap_pct = (gap_eur / target) * 100.0 if target > 0 else 0.0
     gap_color = "#166534" if gap_eur <= 0 else ("#92400e" if gap_pct <= watch_margin_pct else "#64748b")
-    gap_html = f'<div style="font-size:10px;font-weight:700;color:{gap_color};margin-top:2px;">{esc(fmt_pct(gap_pct))} · {esc(fmt_signed_eur(gap_eur))}</div>'
+    gap_html = (
+        f'<div style="font-size:10px;font-weight:700;color:{gap_color};margin-top:2px;">'
+        f'{esc(fmt_pct(gap_pct))} ({esc(fmt_signed_eur(gap_eur))})</div>'
+    )
 
-    min_pill = ""
-    if total <= hist_low + 0.001:
-        min_pill = (
-            ' <span style="display:inline-block;padding:1px 4px;border-radius:4px;'
-            'background-color:#dbeafe;color:#1d4ed8;font-size:9px;font-weight:700;">= MIN !</span>'
+    min_badge_html = ""
+    if is_new_low:
+        min_badge_html = (
+            '<div style="margin-top:3px;"><span style="display:inline-block;padding:1px 5px;border-radius:4px;'
+            'background-color:#dbeafe;color:#1d4ed8;font-size:9px;font-weight:700;letter-spacing:0.2px;">NOUVEAU MIN</span></div>'
+        )
+    elif show_equal_min and total <= hist_low + 0.001:
+        min_badge_html = (
+            '<div style="margin-top:3px;"><span style="display:inline-block;padding:1px 5px;border-radius:4px;'
+            'background-color:#eff6ff;color:#2563eb;font-size:9px;font-weight:600;">= MIN</span></div>'
         )
 
     if status == "ACHETER":
-        b_bg, b_fg = "#dcfce7", "#166534"
+        status_pill = (
+            '<span style="display:inline-block;padding:2px 8px;border-radius:12px;'
+            'background-color:#166534;color:#ffffff;font-size:10px;font-weight:700;'
+            'letter-spacing:0.4px;text-transform:uppercase;white-space:nowrap;">ACHETER</span>'
+        )
     elif status == "SURVEILLER":
-        b_bg, b_fg = "#fef3c7", "#92400e"
+        status_pill = (
+            '<span style="display:inline-block;padding:2px 8px;border-radius:12px;'
+            'background-color:#fef3c7;border:1px solid #fcd34d;color:#92400e;font-size:10px;font-weight:700;'
+            'letter-spacing:0.4px;text-transform:uppercase;white-space:nowrap;">SURVEILLER</span>'
+        )
     else:
-        b_bg, b_fg = "#f1f5f9", "#475569"
-    badges_html = (
-        f'<span style="display:inline-block;padding:3px 8px;border-radius:12px;'
-        f'background-color:{b_bg};color:{b_fg};font-size:10px;font-weight:700;'
-        f'letter-spacing:0.4px;text-transform:uppercase;white-space:nowrap;">{status}</span>'
-    )
+        status_pill = (
+            '<span style="display:inline-block;padding:2px 7px;border-radius:12px;'
+            'background-color:#ffffff;border:1px solid #cbd5e1;color:#64748b;font-size:9.5px;font-weight:600;'
+            'letter-spacing:0.3px;text-transform:uppercase;white-space:nowrap;">ATTENDRE</span>'
+        )
+    badges_html = status_pill
     if critical:
         badges_html += (
             ' <span style="display:inline-block;margin-top:3px;padding:2px 7px;border-radius:12px;'
-            'background-color:#fee2e2;color:#991b1b;font-size:10px;font-weight:700;'
+            'background-color:#fee2e2;border:1px solid #fca5a5;color:#991b1b;font-size:9.5px;font-weight:700;'
             'letter-spacing:0.3px;text-transform:uppercase;white-space:nowrap;">STOCK CRITIQUE</span>'
         )
     if item.get("variant_changed"):
         badges_html += (
             ' <span style="display:inline-block;margin-top:3px;padding:2px 6px;border-radius:12px;'
-            'background-color:#eef2ff;color:#3730a3;font-size:10px;font-weight:700;'
+            'background-color:#eef2ff;color:#3730a3;font-size:9.5px;font-weight:700;'
             'white-space:nowrap;">⇄ autre réf.</span>'
         )
 
@@ -270,46 +305,87 @@ def build_row_html(item: dict[str, Any], alt_bg: bool, watch_margin_pct: float =
     elif item.get("reliable_in_stock_count") is not None:
         cnt = item["reliable_in_stock_count"]
         stock_label = f"{cnt} marchand{'s' if cnt > 1 else ''}"
+    stock_style = "color:#b91c1c;font-weight:700;" if critical else "color:#64748b;"
 
     supplier_pill = ""
     if item.get("stock_tier") == "supplier":
         sup_txt = item.get("stock_text") or "Fourn. délai"
         supplier_pill = (
-            f' <span style="display:inline-block;margin-left:3px;padding:1px 5px;border-radius:4px;'
-            f'background-color:#fef3c7;color:#92400e;font-size:9px;font-weight:700;">{esc(sup_txt)}</span>'
+            f' <span style="display:inline-block;padding:1px 5px;border-radius:4px;'
+            f'background-color:#fef3c7;color:#92400e;font-size:9px;font-weight:700;vertical-align:middle;">{esc(sup_txt)}</span>'
         )
 
+    price_color = "#15803d" if status == "ACHETER" else "#0f172a"
     url = row.get("url", "#")
     btn_label = link_button_label(url)
-    btn_bg = "#166534" if status == "ACHETER" else ("#0f172a" if btn_label == "Voir l'offre" else "#334155")
+    if status == "ACHETER":
+        btn_style = "background-color:#166534;border:1px solid #166534;color:#ffffff;"
+    elif btn_label == "Voir l'offre":
+        btn_style = "background-color:#ffffff;border:1px solid #cbd5e1;color:#0f172a;"
+    else:
+        btn_style = "background-color:#f8fafc;border:1px solid #e2e8f0;color:#475569;"
 
     return f"""                  <tr style="background-color:{bg};">
-                    <td style="padding:11px 10px;border-bottom:1px solid #e2e8f0;vertical-align:top;width:29%;">
+                    <td style="padding:12px 10px 12px 9px;border-left:{accent_border};border-bottom:1px solid #e2e8f0;vertical-align:top;width:32%;">
                       <div style="font-size:13px;font-weight:700;color:#0f172a;line-height:1.3;">{esc(display_component_title(comp))}</div>
-                      <div style="font-size:11px;color:#64748b;margin-top:2px;line-height:1.3;">{esc(row.get("variant", ""))}</div>
-                      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">{esc(row.get("merchant", ""))} · {esc(stock_label)}{supplier_pill}</div>
-                      <div>{group_pill}</div>
+                      <div style="font-size:11px;color:#475569;margin-top:2px;line-height:1.35;">{esc(row.get("variant", ""))}</div>
+                      <div style="font-size:10px;color:#64748b;margin-top:4px;line-height:1.4;"><strong style="color:#334155;">{esc(row.get("merchant", ""))}</strong> · <span style="{stock_style}">{esc(stock_label)}</span>{supplier_pill}{group_pill}</div>
                     </td>
-                    <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:16%;">
-                      <div style="font-size:14px;font-weight:700;color:#0f172a;">{esc(fmt_eur(total))}</div>
-                      <div style="font-size:10px;color:#64748b;margin-top:2px;">{esc(ship_txt)}</div>
-                      {delta_html}
-                      {trend_7d_html}
-                      {odr_html}
+                    <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:16%;font-variant-numeric:tabular-nums;">
+                      <div style="font-size:14px;font-weight:800;color:{price_color};">{esc(fmt_eur(total))}</div>
+                      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">{esc(ship_txt)}</div>
+                      {delta_html}{trend_7d_html}{odr_html}
                     </td>
-                    <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:18%;">
-                      <div style="font-size:11px;color:#0f172a;font-weight:700;">Cible : {esc(fmt_eur(target, 0))}</div>
+                    <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;text-align:right;white-space:nowrap;width:19%;font-variant-numeric:tabular-nums;">
+                      <div style="font-size:11.5px;color:#0f172a;font-weight:700;">Cible {esc(fmt_eur(target, 0))}</div>
                       {gap_html}
-                      <div style="font-size:10px;color:#64748b;margin-top:2px;">Moy. {esc(fmt_eur(avg30, 0))} · Min {esc(fmt_eur(hist_low))}{min_pill}</div>
+                      <div style="font-size:10px;color:#94a3b8;margin-top:2px;">Moy. {esc(fmt_eur(avg30, 0))} · Min {esc(fmt_eur(hist_low))}</div>
+                      {min_badge_html}
                     </td>
-                    <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;width:24%;">
+                    <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;width:23%;">
                       <div>{badges_html}</div>
-                      <div style="font-size:11px;color:#475569;margin-top:4px;line-height:1.35;">{esc(short_note)}</div>
+                      <div style="font-size:11px;color:#475569;margin-top:4px;line-height:1.4;">{esc(short_note)}</div>
                     </td>
-                    <td style="padding:11px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle;text-align:center;width:13%;">
-                      <a href="{esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:7px 9px;background-color:{btn_bg};color:#ffffff;text-decoration:none;border-radius:6px;font-size:11px;font-weight:600;white-space:nowrap;">{esc(btn_label)}</a>
+                    <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle;text-align:center;width:10%;">
+                      <a href="{esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 8px;{btn_style}text-decoration:none;border-radius:6px;font-size:10.5px;font-weight:600;white-space:nowrap;">{esc(btn_label)}</a>
                     </td>
                   </tr>"""
+
+
+def _render_total_row_html(
+    count: int,
+    total_remaining: float,
+    total_target: float,
+    prev_total_remaining: float | None,
+    watch_margin_pct: float,
+) -> str:
+    if prev_total_remaining is not None:
+        d_rem = round(total_remaining - prev_total_remaining, 2)
+        if abs(d_rem) < 0.01:
+            d_html = '<div style="font-size:10px;color:#94a3b8;margin-top:2px;">= J-1</div>'
+        elif d_rem < 0:
+            d_html = f'<div style="font-size:10px;color:#15803d;font-weight:700;margin-top:2px;">▼ {esc(fmt_signed_eur(d_rem))} vs J-1</div>'
+        else:
+            d_html = f'<div style="font-size:10px;color:#b91c1c;font-weight:700;margin-top:2px;">▲ {esc(fmt_signed_eur(d_rem))} vs J-1</div>'
+    else:
+        d_html = ""
+    gap_eur = round(total_remaining - total_target, 2)
+    gap_pct = (gap_eur / total_target) * 100.0 if total_target > 0 else 0.0
+    gap_color = "#166534" if gap_eur <= 0 else ("#92400e" if gap_pct <= watch_margin_pct else "#64748b")
+    return f"""                <tfoot>
+                  <tr style="background-color:#f8fafc;">
+                    <td style="padding:10px 10px 10px 12px;border-top:2px solid #cbd5e1;font-size:12px;font-weight:700;color:#0f172a;">Total obligatoires ({count})</td>
+                    <td style="padding:10px 8px;border-top:2px solid #cbd5e1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">
+                      <div style="font-size:13px;font-weight:800;color:#0f172a;">{esc(fmt_eur(total_remaining))}</div>
+                      {d_html}
+                    </td>
+                    <td style="padding:10px 8px;border-top:2px solid #cbd5e1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">
+                      <div style="font-size:11.5px;font-weight:700;color:#0f172a;">Cible {esc(fmt_eur(total_target, 0))}</div>
+                      <div style="font-size:10px;font-weight:700;color:{gap_color};margin-top:2px;">{esc(fmt_pct(gap_pct))} ({esc(fmt_signed_eur(gap_eur))})</div>
+                    </td>
+                    <td colspan="2" style="padding:10px 8px;border-top:2px solid #cbd5e1;font-size:10px;color:#64748b;text-align:right;">TTC livré · hors option</td>
+                  </tr>
+                </tfoot>"""
 
 
 def render_html(
@@ -325,6 +401,8 @@ def render_html(
 ) -> str:
     rules = cfg.get("pricing_rules", {})
     watch_margin_pct = float(rules.get("watch_margin_pct", 7.0))
+    min_days = int(rules.get("min_days_for_rolling_avg", 7))
+    show_equal_min = days_count >= min_days
     mandatory_items = [it for it in items if not it["comp"].get("optional", False)]
     optional_items = [it for it in items if it["comp"].get("optional", False)]
     is_flash = mode in ("evening", "midday")
@@ -351,47 +429,63 @@ def render_html(
     projected_total = round(spent_mandatory + total_remaining, 2)
 
     if mode == "morning":
-        title_str = "Veille Prix PC — Matin (09h15)"
+        title_str = "Veille Prix PC — Matin"
+        mode_pill = "MATIN 09H15"
     elif mode == "midday":
-        title_str = "Veille Prix PC — Flash Midi Soldes (13h15)"
+        title_str = "Veille Prix PC — Flash Midi Soldes"
+        mode_pill = "FLASH MIDI 13H15"
     else:
-        title_str = "Veille Prix PC — Flash Soir (18h30)"
+        title_str = "Veille Prix PC — Flash Soir"
+        mode_pill = "FLASH SOIR 18H30"
 
     dash_url = cfg.get("dashboard_url")
     dash_link_html = (
         f'<div style="margin-top:8px;"><a href="{esc(dash_url)}" target="_blank" rel="noopener noreferrer" '
         f'style="display:inline-block;padding:4px 10px;background-color:#1e293b;color:#e2e8f0;'
-        f'text-decoration:none;border-radius:6px;font-size:11px;font-weight:600;'
-        f'border:1px solid #334155;">📊 Ouvrir le tableau de bord</a></div>'
+        f'text-decoration:none;border-radius:6px;font-size:10.5px;font-weight:600;'
+        f'border:1px solid #334155;">Tableau de bord →</a></div>'
         if dash_url
         else ""
     )
 
     if prev_total_remaining is not None:
         d_rem = round(total_remaining - prev_total_remaining, 2)
-        d_rem_txt = f"{fmt_signed_eur(d_rem)} vs J-1" if abs(d_rem) >= 0.01 else "stable vs J-1"
+        if abs(d_rem) < 0.01:
+            d_rem_txt = "stable vs J-1"
+            d_rem_color = "#94a3b8"
+        elif d_rem < 0:
+            d_rem_txt = f"{fmt_signed_eur(d_rem)} vs J-1"
+            d_rem_color = "#15803d"
+        else:
+            d_rem_txt = f"{fmt_signed_eur(d_rem)} vs J-1"
+            d_rem_color = "#b91c1c"
     else:
         d_rem_txt = "base initiale"
-    kpi1_sub = f"{fmt_eur(total_remaining)} ({d_rem_txt}) · {len(mandatory_items)} obl."
+        d_rem_color = "#94a3b8"
+    kpi1_sub_html = (
+        f'{esc(fmt_eur(total_remaining))} · <span style="color:{d_rem_color};font-weight:600;">{esc(d_rem_txt)}</span>'
+        f' · {len(mandatory_items)} obl.'
+    )
 
     preheader = (
         f"Reste {fmt_eur(total_remaining, 0)} ({d_rem_txt}) · "
         f"{len(buy_items)} ACHETER · {len(watch_items)} à surveiller · "
         f"{len(crit_mandatory)} stock critique"
     )
+    preheader_pad = "&zwnj;&nbsp;" * 24
 
     if is_flash and flash_alerts:
         kpi2_label = "Nouvelles alertes"
         kpi2_val = str(len(flash_alerts))
-        kpi2_color = "#166534" if any(it["status"] == "ACHETER" for it in flash_alerts) else "#991b1b"
+        kpi2_color = "#166534" if any(it["status"] == "ACHETER" for it in flash_alerts) else "#b91c1c"
     else:
         kpi2_label = "Bonnes affaires"
         kpi2_val = str(len(buy_items))
         kpi2_color = "#166534" if buy_items else "#475569"
-    sub2_parts = [f"{len(watch_items)} à surveiller"]
+    sub2_parts = [esc(f"{len(watch_items)} à surveiller")]
     if crit_mandatory:
-        sub2_parts.append(f"{len(crit_mandatory)} stock critique")
-    kpi2_sub = " · ".join(sub2_parts)
+        sub2_parts.append(f'<span style="color:#b91c1c;font-weight:700;">{len(crit_mandatory)} stock critique</span>')
+    kpi2_sub_html = " · ".join(sub2_parts)
 
     if buy_items:
         eco = round(
@@ -412,15 +506,30 @@ def render_html(
     progress_html = ""
     if purchased_comps:
         pct_done = int(round((len(purchased_mandatory) / max(1, total_all_mandatory)) * 100))
+        pct_clamped = max(0, min(100, pct_done))
         opt_spent_txt = f" (+ {esc(fmt_eur(spent_optional))} opt.)" if spent_optional > 0 else ""
+        fill_cell = (
+            f'<td width="{pct_clamped}%" style="width:{pct_clamped}%;height:5px;background-color:#16a34a;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
+            if pct_clamped > 0
+            else ""
+        )
+        rem_pct = 100 - pct_clamped
+        empty_cell = (
+            f'<td width="{rem_pct}%" style="width:{rem_pct}%;height:5px;background-color:#e2e8f0;border-radius:3px;font-size:0;line-height:0;">&nbsp;</td>'
+            if rem_pct > 0
+            else ""
+        )
         progress_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;">
+            <td style="padding:0 24px 14px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #16a34a;border-radius:6px;">
                 <tr>
-                  <td style="padding:12px 16px;font-size:12px;color:#0f172a;">
+                  <td style="padding:10px 14px;font-size:12px;color:#0f172a;">
                     <strong>Progression config :</strong> {len(purchased_mandatory)} / {total_all_mandatory} obligatoires achetés ({pct_done} %) ·
                     <strong>Déjà dépensé :</strong> {esc(fmt_eur(spent_mandatory))}{opt_spent_txt} ·
                     <strong>Projeté :</strong> {esc(fmt_eur(projected_total, 0))} (cible {esc(fmt_eur(all_target_mandatory, 0))})
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin-top:7px;background-color:#e2e8f0;border-radius:3px;">
+                      <tr>{fill_cell}{empty_cell}</tr>
+                    </table>
                   </td>
                 </tr>
               </table>
@@ -433,14 +542,14 @@ def render_html(
         has_buy = any(it["status"] == "ACHETER" or it.get("is_new_buy") for it in priority_items)
         has_drop = any(it.get("drop_vs_morning_pct") is not None for it in priority_items)
         if has_buy:
-            box_bg, box_bd, hd_fg, line_bd, txt_fg = "#f0fdf4", "#86efac", "#166534", "#bbf7d0", "#14532d"
+            box_bg, box_bd, accent_fg, hd_fg, line_bd, txt_fg = "#f0fdf4", "#bbf7d0", "#16a34a", "#166534", "#dcfce7", "#14532d"
         elif has_drop:
-            box_bg, box_bd, hd_fg, line_bd, txt_fg = "#fffbeb", "#fcd34d", "#92400e", "#fde68a", "#78350f"
+            box_bg, box_bd, accent_fg, hd_fg, line_bd, txt_fg = "#fffbeb", "#fde68a", "#d97706", "#92400e", "#fef3c7", "#78350f"
         else:
-            box_bg, box_bd, hd_fg, line_bd, txt_fg = "#fef2f2", "#fecaca", "#991b1b", "#fecaca", "#7f1d1d"
+            box_bg, box_bd, accent_fg, hd_fg, line_bd, txt_fg = "#fef2f2", "#fecaca", "#dc2626", "#991b1b", "#fee2e2", "#7f1d1d"
 
         p_rows = []
-        for it in priority_items:
+        for idx_p, it in enumerate(priority_items):
             row = it["row"]
             comp = it["comp"]
             if it.get("is_new_buy"):
@@ -460,21 +569,22 @@ def render_html(
                 badge, badge_bg, badge_fg, show_cmd = it["status"], "#475569", "#ffffff", False
 
             action_label = "Commander →" if show_cmd else "Voir l'offre →"
+            b_bot = f"border-bottom:1px solid {line_bd};" if idx_p < len(priority_items) - 1 else ""
             p_rows.append(
-                f'<div style="padding:8px 0;border-bottom:1px solid {line_bd};">'
+                f'<div style="padding:7px 0;{b_bot}">'
                 f'<strong style="color:{txt_fg};">{esc(display_component_title(comp))}</strong> '
-                f'<span style="display:inline-block;padding:1px 6px;border-radius:8px;background:{badge_bg};color:{badge_fg};font-size:10px;font-weight:700;">{esc(badge)}</span><br>'
+                f'<span style="display:inline-block;padding:1px 6px;border-radius:8px;background-color:{badge_bg};color:{badge_fg};font-size:10px;font-weight:700;">{esc(badge)}</span><br>'
                 f'<span style="font-size:12px;color:{hd_fg};">{esc(fmt_eur(float(row["total_eur"])))} TTC livré chez {esc(row["merchant"])} '
                 f'(cible {esc(fmt_eur(float(comp["target_price_eur"]), 0))}) · '
                 f'<a href="{esc(row["url"])}" target="_blank" rel="noopener noreferrer" style="color:{txt_fg};font-weight:700;">{action_label}</a></span></div>'
             )
         heading = "Alertes flash" if is_flash else "À commander aujourd'hui"
         buy_block_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:{box_bg};border:1px solid {box_bd};border-radius:10px;">
+            <td style="padding:0 24px 12px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:{box_bg};border:1px solid {box_bd};border-left:4px solid {accent_fg};border-radius:6px;">
                 <tr>
-                  <td style="padding:14px 16px;">
-                    <div style="font-size:12px;font-weight:700;color:{hd_fg};text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">{heading}</div>
+                  <td style="padding:12px 14px;">
+                    <div style="font-size:11px;font-weight:700;color:{hd_fg};text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;">{heading}</div>
                     {"".join(p_rows)}
                   </td>
                 </tr>
@@ -483,10 +593,10 @@ def render_html(
           </tr>"""
     elif morning_missing_fallback:
         buy_block_html = """          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;">
+            <td style="padding:0 24px 12px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#eff6ff;border:1px solid #bfdbfe;border-left:4px solid #3b82f6;border-radius:6px;">
                 <tr>
-                  <td style="padding:12px 16px;font-size:12px;color:#1e3a8a;line-height:1.45;">
+                  <td style="padding:10px 14px;font-size:12px;color:#1e3a8a;line-height:1.45;">
                     <strong>Rattrapage du jour :</strong> aucun relevé du matin n'était présent pour cette date — ce flash constitue la photographie de référence du jour (aucun seuil <code>ACHETER</code> franchi).
                   </td>
                 </tr>
@@ -503,11 +613,11 @@ def render_html(
             else ""
         )
         bundle_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fffbeb;border:1px solid #fcd34d;border-radius:10px;">
+            <td style="padding:0 24px 12px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fffbeb;border:1px solid #fde68a;border-left:4px solid #d97706;border-radius:6px;">
                 <tr>
-                  <td style="padding:14px 16px;font-size:12px;color:#78350f;line-height:1.45;">
-                    <div style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">Offre groupée / Code promo exceptionnel</div>
+                  <td style="padding:11px 14px;font-size:12px;color:#78350f;line-height:1.45;">
+                    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;">Offre groupée / Code promo exceptionnel</div>
                     {esc(bundle.get("description", ""))}{b_link}
                   </td>
                 </tr>
@@ -522,14 +632,15 @@ def render_html(
             row = it["row"]
             reason = it.get("critical_reason") or "disponibilité tendue"
             c_lines.append(
-                f"• <strong>{esc(it['comp']['name'])}</strong> ({esc(row['merchant'])}, {esc(fmt_eur(float(row['total_eur'])))}) — {esc(reason)}"
+                f'• <strong>{esc(it["comp"]["name"])}</strong> '
+                f'<span style="color:#7f1d1d;">({esc(row["merchant"])}, {esc(fmt_eur(float(row["total_eur"])))})</span> — {esc(reason)}'
             )
         crit_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fef2f2;border:1px solid #fecaca;border-radius:10px;">
+            <td style="padding:0 24px 12px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fef2f2;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:6px;">
                 <tr>
-                  <td style="padding:12px 16px;font-size:12px;color:#991b1b;line-height:1.5;">
-                    <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">Alerte stock critique ({len(crit_mandatory)})</div>
+                  <td style="padding:10px 14px;font-size:12px;color:#991b1b;line-height:1.5;">
+                    <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:3px;">Stock critique ({len(crit_mandatory)})</div>
                     {"<br>".join(c_lines)}
                   </td>
                 </tr>
@@ -537,57 +648,125 @@ def render_html(
             </td>
           </tr>"""
 
-    bullets = meta.get("summary_bullets") or []
+    bullets = (meta.get("summary_bullets") or [])[:4]
     summary_html = ""
     if bullets:
-        b_html = "<br>".join(f"• {esc(b)}" for b in bullets[:6])
+        b_html = "<br>".join(f"• {esc(b)}" for b in bullets)
         summary_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;">
+            <td style="padding:0 24px 14px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f8fafc;border:1px solid #e2e8f0;border-left:4px solid #3b82f6;border-radius:6px;">
                 <tr>
-                  <td style="padding:13px 16px;">
-                    <div style="font-size:11px;font-weight:700;color:#1e40af;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;">Synthèse du jour</div>
-                    <div style="font-size:12px;color:#1e3a8a;line-height:1.5;">{b_html}</div>
+                  <td style="padding:10px 14px;">
+                    <div style="font-size:10.5px;font-weight:700;color:#1e40af;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;">Points clés</div>
+                    <div style="font-size:12px;color:#334155;line-height:1.55;">{b_html}</div>
                   </td>
                 </tr>
               </table>
             </td>
           </tr>"""
 
-    cart_html = ""
-    cheaper_carts = [sc for sc in (meta.get("cart_scenarios") or []) if sc.get("is_cheaper")]
+    mandatory_rows_html = "\n".join(
+        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min)
+        for i, it in enumerate(mandatory_items)
+    )
+    total_row_html = _render_total_row_html(
+        len(mandatory_items),
+        total_remaining,
+        total_target_watching,
+        prev_total_remaining,
+        watch_margin_pct,
+    )
+    optional_rows_html = "\n".join(
+        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min)
+        for i, it in enumerate(optional_items)
+    )
+
+    optional_block_html = ""
+    if optional_items:
+        optional_block_html = f"""          <tr>
+            <td style="padding:16px 24px 14px 24px;">
+              <div style="font-size:13px;font-weight:700;color:#475569;margin-bottom:7px;">Composants optionnels <span style="font-weight:400;color:#94a3b8;font-size:11px;">(hors total « Reste à acheter »)</span></div>
+              <div style="overflow-x:auto;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;">
+                <thead>
+                  <tr style="background-color:#f8fafc;">
+                    <th style="padding:7px 10px;text-align:left;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Composant</th>
+                    <th style="padding:7px 8px;text-align:right;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Prix livré</th>
+                    <th style="padding:7px 8px;text-align:right;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Cible / Réf.</th>
+                    <th style="padding:7px 8px;text-align:left;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Statut</th>
+                    <th style="padding:7px 8px;text-align:center;font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Lien</th>
+                  </tr>
+                </thead>
+                <tbody>
+{optional_rows_html}
+                </tbody>
+              </table>
+              </div>
+            </td>
+          </tr>"""
+
+    # Unified "Optimisations & bons plans" block (BELOW tables to prevent top-of-email saturation)
+    opt_sections: list[str] = []
+    cheaper_carts = [sc for sc in (meta.get("cart_scenarios") or []) if sc.get("is_cheaper")][:2]
     if cheaper_carts:
-        best_c = cheaper_carts[0]
-        net_tot = best_c.get("net_cart_total_eur", best_c["cart_total_eur"])
-        net_del = best_c.get("net_delta_eur", best_c["delta_eur"])
-        if best_c.get("promo_label"):
-            promo_note = f" (code {best_c['promo_label']})"
-        elif best_c.get("promo_pct", 0) > 0:
-            promo_note = f" (code -{best_c['promo_pct']:.0f} %)"
-        else:
-            promo_note = " (port unique)"
-        cart_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;">
-                <tr>
-                  <td style="padding:11px 16px;font-size:12px;color:#115e59;line-height:1.45;">
-                    <strong>Panier groupé avantageux :</strong> {esc(best_c['merchant'])} ({best_c['item_count']} pièces : {esc(', '.join(best_c['components']))}) à <strong>{esc(fmt_eur(net_tot))}</strong>{esc(promo_note)} vs {esc(fmt_eur(best_c['best_individual_total_eur']))} séparément ({esc(fmt_signed_eur(net_del))}).
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>"""
-
-    deals_html = ""
-    promos_list = ((meta.get("promos") or {}).get("promos") or [])[:4]
-    dealabs_list = ((meta.get("dealabs") or {}).get("matches") or [])[:6]
-    if promos_list or dealabs_list:
-        d_lines: list[str] = []
-        for p in promos_list:
-            d_lines.append(
-                f'• <span style="display:inline-block;padding:1px 5px;border-radius:4px;background-color:#e0f2fe;color:#0369a1;font-size:9.5px;font-weight:700;">CODE {esc(p.get("code", ""))}</span> '
-                f'{esc(str(p.get("snippet", ""))[:110])}'
+        c_rows: list[str] = []
+        for sc in cheaper_carts:
+            net_tot = sc.get("net_cart_total_eur", sc["cart_total_eur"])
+            net_del = sc.get("net_delta_eur", sc["delta_eur"])
+            if sc.get("promo_label"):
+                promo_note = f"code {sc['promo_label']}"
+            elif sc.get("promo_pct", 0) > 0:
+                promo_note = f"code -{sc['promo_pct']:.0f} %"
+            else:
+                promo_note = "port unique"
+            comps_joined = " · ".join(sc["components"])
+            c_rows.append(
+                f'<div style="margin-top:3px;">'
+                f'• <strong style="color:#0f172a;">{esc(sc["merchant"])}</strong> '
+                f'({sc["item_count"]} pièces, {esc(promo_note)}) : '
+                f'<strong style="color:#0f172a;">{esc(fmt_eur(net_tot))}</strong> '
+                f'vs {esc(fmt_eur(sc["best_individual_total_eur"]))} '
+                f'(<span style="color:#15803d;font-weight:700;">{esc(fmt_signed_eur(net_del))}</span>)'
+                f'<div style="font-size:10.5px;color:#64748b;margin-left:10px;margin-top:1px;">{esc(comps_joined)}</div>'
+                f'</div>'
             )
+        opt_sections.append(
+            '<div style="font-size:10px;font-weight:700;color:#0f766e;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:2px;">Paniers groupés avantageux</div>'
+            + "".join(c_rows)
+        )
+
+    promos_obj = meta.get("promos") or {}
+    promos_url = promos_obj.get("url") or "https://www.topachat.com/bon-plan"
+    all_promos = promos_obj.get("promos") or []
+    sitewide_promos = [p for p in all_promos if p.get("scope") != "selection"][:4]
+    selection_promos = [p for p in all_promos if p.get("scope") == "selection"]
+    if sitewide_promos or selection_promos:
+        p_lines: list[str] = []
+        for p in sitewide_promos:
+            snip = truncate_words(str(p.get("snippet", "")), 105)
+            disc_txt = f' <span style="color:#0369a1;font-weight:700;">({esc(p["discount_label"])})</span>' if p.get("discount_label") else ""
+            p_lines.append(
+                f'• <span style="display:inline-block;padding:1px 5px;border-radius:4px;background-color:#e0f2fe;color:#0369a1;font-size:9.5px;font-weight:700;">CODE {esc(p.get("code", ""))}</span>'
+                f'{disc_txt} {esc(snip)} · '
+                f'<a href="{esc(promos_url)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;text-decoration:none;font-weight:600;">TopAchat →</a>'
+            )
+        if selection_promos:
+            sel_parts = []
+            for p in selection_promos:
+                dl = p.get("discount_label") or ""
+                sel_parts.append(f"{p.get('code', '')} ({dl})" if dl else str(p.get("code", "")))
+            p_lines.append(
+                f'<span style="color:#64748b;">Sélection TopAchat : {esc(" · ".join(sel_parts))} — '
+                f'<a href="{esc(promos_url)}" target="_blank" rel="noopener noreferrer" style="color:#475569;text-decoration:underline;">voir /bon-plan →</a></span>'
+            )
+        opt_sections.append(
+            '<div style="font-size:10px;font-weight:700;color:#0369a1;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:3px;">Codes promo détectés</div>'
+            + "<br>".join(p_lines)
+        )
+
+    dealabs_list = ((meta.get("dealabs") or {}).get("matches") or [])[:6]
+    if dealabs_list:
+        d_lines: list[str] = []
         for m in dealabs_list:
             reg = m.get("feed_region", "FR")
             reg_bg, reg_fg = ("#fef3c7", "#92400e") if reg == "DE" else ("#eef2ff", "#3730a3")
@@ -597,52 +776,33 @@ def render_html(
                 else ""
             )
             price_txt = f" — {esc(m['price_raw'])}" if m.get("price_raw") else ""
+            title_clean = truncate_words(str(m.get("title", "")), 90)
             d_lines.append(
                 f'• <span style="display:inline-block;padding:1px 4px;border-radius:4px;background-color:{reg_bg};color:{reg_fg};font-size:9px;font-weight:700;">{esc(reg)}</span>{odr_tag} '
-                f'<a href="{esc(m.get("url", "#"))}" target="_blank" rel="noopener noreferrer" style="color:#334155;text-decoration:none;font-weight:600;">{esc(m.get("title", "")[:95])}</a> '
-                f'({esc(m.get("merchant", ""))}{price_txt})'
+                f'<a href="{esc(m.get("url", "#"))}" target="_blank" rel="noopener noreferrer" style="color:#334155;text-decoration:none;font-weight:600;">{esc(title_clean)}</a> '
+                f'<span style="color:#64748b;">({esc(m.get("merchant", ""))}{price_txt})</span>'
             )
-        deals_html = f"""          <tr>
-            <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;">
+        opt_sections.append(
+            '<div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:3px;">Deals communauté (Dealabs FR / MyDealz DE)</div>'
+            + "<br>".join(d_lines)
+        )
+
+    optimizations_html = ""
+    if opt_sections:
+        inner_opt = ""
+        for idx_s, sec in enumerate(opt_sections):
+            sep = "border-top:1px solid #e2e8f0;padding-top:9px;margin-top:9px;" if idx_s > 0 else ""
+            inner_opt += f'<div style="{sep}">{sec}</div>'
+        optimizations_html = f"""          <tr>
+            <td style="padding:4px 24px 16px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;">
                 <tr>
-                  <td style="padding:11px 15px;font-size:11px;color:#334155;line-height:1.55;">
-                    <div style="font-size:11px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:4px;">Codes promo &amp; deals détectés</div>
-                    {"<br>".join(d_lines)}
+                  <td style="padding:12px 15px;font-size:11.5px;color:#334155;line-height:1.5;">
+                    <div style="font-size:11px;font-weight:700;color:#0f172a;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:7px;">Optimisations &amp; bons plans</div>
+                    {inner_opt}
                   </td>
                 </tr>
               </table>
-            </td>
-          </tr>"""
-
-    mandatory_rows_html = "\n".join(
-        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct) for i, it in enumerate(mandatory_items)
-    )
-    optional_rows_html = "\n".join(
-        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct) for i, it in enumerate(optional_items)
-    )
-
-    optional_block_html = ""
-    if optional_items:
-        optional_block_html = f"""          <tr>
-            <td style="padding:18px 24px 18px 24px;">
-              <div style="font-size:14px;font-weight:700;color:#334155;margin-bottom:8px;">Composants optionnels (hors total « Reste à acheter »)</div>
-              <div style="overflow-x:auto;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #cbd5e1;">
-                <thead>
-                  <tr style="background-color:#f8fafc;">
-                    <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Composant</th>
-                    <th style="padding:8px 8px;text-align:right;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Prix livré</th>
-                    <th style="padding:8px 8px;text-align:right;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Cible / Réf.</th>
-                    <th style="padding:8px 8px;text-align:left;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Statut</th>
-                    <th style="padding:8px 8px;text-align:center;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:1px solid #cbd5e1;">Lien</th>
-                  </tr>
-                </thead>
-                <tbody>
-{optional_rows_html}
-                </tbody>
-              </table>
-              </div>
             </td>
           </tr>"""
 
@@ -703,9 +863,9 @@ def render_html(
                 f'il reste à commander {esc(", ".join(watching_noyau))} avant la fin du délai de rétractation pour tester le démarrage.</div>'
             )
         purchased_block_html = f"""          <tr>
-            <td style="padding:0 24px 18px 24px;">
-              <div style="font-size:13px;font-weight:700;color:#166534;margin-bottom:6px;">Pièces déjà achetées ({len(purchased_comps)})</div>
-              <div style="padding:10px 14px;background-color:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:12px;color:#14532d;line-height:1.65;">
+            <td style="padding:0 24px 16px 24px;">
+              <div style="font-size:12px;font-weight:700;color:#166534;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px;">Pièces déjà achetées ({len(purchased_comps)})</div>
+              <div style="padding:10px 14px;background-color:#f0fdf4;border:1px solid #bbf7d0;border-left:4px solid #16a34a;border-radius:6px;font-size:12px;color:#14532d;line-height:1.65;">
                 {"<br>".join(p_items_html)}
                 {noyau_note}
               </div>
@@ -713,15 +873,14 @@ def render_html(
           </tr>"""
 
     auto_flag = "true" if rules.get("auto_update_targets") else "false"
-    min_days = int(rules.get("min_days_for_rolling_avg", 7))
     phase_txt = (
         f"moyenne glissante {rules.get('window_days', 30)}j active ({days_count}j)"
         if days_count >= min_days
-        else f"phase d'initialisation ({days_count}/{min_days} jours)"
+        else f"init {days_count}/{min_days} jours"
     )
 
     sources_footer = meta.get("sources_footer") or _build_sources_footer_from_snapshot(meta.get("_snapshot_ref"), run_date)
-    promo_footer = meta.get("promo_footer") or "Vérification codes promo TopAchat /bon-plan et flux Dealabs FR + MyDealz DE RSS intégrée."
+    promo_footer = meta.get("promo_footer") or "Codes promo TopAchat /bon-plan & flux RSS Dealabs FR / MyDealz DE."
     excluded_footer = meta.get("excluded_footer") or "Occasions, reconditionnés, hors stock, marketplaces et vendeurs < 3,5/5 (getgoods.com, Pearl.fr, AliExpress, Kaufland, JoyBuy) exclus."
     already_owned = ", ".join(cfg.get("already_owned", [])) or "aucun"
 
@@ -735,9 +894,9 @@ def render_html(
         )
         parser_health_html = f"""          <tr>
             <td style="padding:0 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fffbeb;border:1px solid #fcd34d;border-radius:10px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#fffbeb;border:1px solid #fcd34d;border-left:4px solid #d97706;border-radius:6px;">
                 <tr>
-                  <td style="padding:11px 14px;font-size:11px;color:#92400e;line-height:1.5;">
+                  <td style="padding:10px 14px;font-size:11px;color:#92400e;line-height:1.5;">
                     <strong>⚠ Santé parsers :</strong> {int(ph.get('error_count', 0))} fiche(s) en erreur (hors anti-bot 403) — vérifier les sélecteurs HTML.<br>{ph_lines}
                   </td>
                 </tr>
@@ -745,71 +904,15 @@ def render_html(
             </td>
           </tr>"""
 
-    return f"""<!DOCTYPE html>
-<html lang="fr">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>{esc(title_str)} — {esc(run_date)}</title>
-</head>
-<body style="margin:0;padding:0;background-color:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-text-size-adjust:100%;">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">{esc(preheader)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f4f6f8;">
-    <tr>
-      <td align="center" style="padding:18px 10px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:720px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
-
-          <!-- EN-TÊTE -->
+    main_table_html = f"""          <!-- TABLEAU PRINCIPAL -->
           <tr>
-            <td style="padding:20px 24px 16px 24px;background-color:#0f172a;border-radius:11px 11px 0 0;">
-              <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.8px;">Achat échelonné · Pièce par pièce · France (TTC livré)</div>
-              <h1 style="margin:6px 0 4px 0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">{esc(title_str)}</h1>
-              <div style="font-size:12px;color:#cbd5e1;">{esc(fmt_date_fr(run_date))} ({esc(run_date)}) · Europe/Paris</div>
-              {dash_link_html}
-            </td>
-          </tr>
-
-          <!-- BANDEAU KPI (3 BLOCS) -->
-          <tr>
-            <td style="padding:18px 24px 16px 24px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;">
-                <tr>
-                  <td width="33%" style="width:33%;padding:12px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;">
-                    <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">Reste à acheter</div>
-                    <div style="font-size:20px;font-weight:800;color:#0f172a;margin-top:5px;">{esc(fmt_eur(total_remaining, 0))}</div>
-                    <div style="font-size:10px;color:#94a3b8;margin-top:3px;">{esc(kpi1_sub)}</div>
-                  </td>
-                  <td width="33%" style="width:33%;padding:12px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;">
-                    <div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.4px;">{esc(kpi2_label)}</div>
-                    <div style="font-size:20px;font-weight:800;color:{kpi2_color};margin-top:5px;">{esc(kpi2_val)}</div>
-                    <div style="font-size:10px;color:#64748b;margin-top:3px;">{esc(kpi2_sub)}</div>
-                  </td>
-                  <td width="33%" style="width:33%;padding:12px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;">
-                    <div style="font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;letter-spacing:0.4px;">{esc(kpi3_label)}</div>
-                    <div style="font-size:20px;font-weight:800;color:{kpi3_color};margin-top:5px;">{esc(kpi3_val)}</div>
-                    <div style="font-size:10px;color:#64748b;margin-top:3px;">{esc(kpi3_sub)}</div>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-{progress_html}
-{buy_block_html}
-{bundle_html}
-{crit_html}
-{cart_html}
-{summary_html}
-
-          <!-- TABLEAU PRINCIPAL -->
-          <tr>
-            <td style="padding:0 24px 8px 24px;">
-              <div style="font-size:14px;font-weight:700;color:#0f172a;margin-bottom:8px;">Composants obligatoires restants ({len(mandatory_items)})</div>
+            <td style="padding:0 24px 10px 24px;">
+              <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:8px;">Composants obligatoires restants ({len(mandatory_items)})</div>
               <div style="overflow-x:auto;">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border:1px solid #e2e8f0;">
                 <thead>
                   <tr style="background-color:#f1f5f9;">
-                    <th style="padding:8px 10px;text-align:left;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:2px solid #cbd5e1;">Composant</th>
+                    <th style="padding:8px 10px 8px 12px;text-align:left;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:2px solid #cbd5e1;">Composant</th>
                     <th style="padding:8px 8px;text-align:right;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:2px solid #cbd5e1;">Prix livré</th>
                     <th style="padding:8px 8px;text-align:right;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:2px solid #cbd5e1;">Cible / Réf.</th>
                     <th style="padding:8px 8px;text-align:left;font-size:10px;font-weight:700;color:#475569;text-transform:uppercase;border-bottom:2px solid #cbd5e1;">Statut</th>
@@ -819,26 +922,98 @@ def render_html(
                 <tbody>
 {mandatory_rows_html}
                 </tbody>
+{total_row_html}
               </table>
               </div>
-              <div style="font-size:10px;color:#64748b;margin-top:6px;">Repère achat échelonné : <strong>Passif</strong> = sans risque de délai · <strong>Noyau 14j</strong> (CPU + CM + RAM) = à regrouper si possible pour tester le POST dans les 14j de rétractation.</div>
+              <div style="font-size:10px;color:#64748b;margin-top:6px;">Repère lots : <strong>Passif</strong> = sans risque de délai · <strong>Noyau 14j</strong> (CPU + CM + RAM) = regrouper pour test POST 14j · <strong>GPU</strong> = indépendant.</div>
+            </td>
+          </tr>"""
+
+    sections = [
+        s
+        for s in (
+            progress_html,
+            buy_block_html,
+            bundle_html,
+            crit_html,
+            summary_html,
+            main_table_html,
+            optional_block_html,
+            optimizations_html,
+            purchased_block_html,
+            parser_health_html,
+        )
+        if s
+    ]
+    body_sections_html = "\n\n".join(sections)
+
+    return f"""<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{esc(title_str)} — {esc(run_date)}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f6f8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0f172a;-webkit-text-size-adjust:100%;">
+  <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">{esc(preheader)}{preheader_pad}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background-color:#f4f6f8;">
+    <tr>
+      <td align="center" style="padding:18px 10px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:740px;border-collapse:separate;border-spacing:0;background-color:#ffffff;border-radius:12px;border:1px solid #e2e8f0;overflow:hidden;">
+
+          <!-- EN-TÊTE -->
+          <tr>
+            <td style="padding:18px 24px 16px 24px;background-color:#0f172a;border-radius:11px 11px 0 0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;">
+                <tr>
+                  <td style="vertical-align:top;">
+                    <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.8px;">Achat échelonné · France (TTC livré)</div>
+                    <h1 style="margin:5px 0 3px 0;font-size:20px;line-height:1.25;font-weight:700;color:#ffffff;">{esc(title_str)}</h1>
+                    <div style="font-size:12px;color:#cbd5e1;">{esc(fmt_date_fr(run_date))} ({esc(run_date)}) · Europe/Paris</div>
+                  </td>
+                  <td style="vertical-align:top;text-align:right;white-space:nowrap;">
+                    <span style="display:inline-block;padding:4px 9px;border-radius:999px;background-color:#1e293b;border:1px solid #334155;color:#e2e8f0;font-size:9.5px;font-weight:700;letter-spacing:0.5px;">{esc(mode_pill)}</span>
+                    {dash_link_html}
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
 
-{optional_block_html}
-{deals_html}
-{purchased_block_html}
-{parser_health_html}
+          <!-- BANDEAU KPI (3 BLOCS) -->
+          <tr>
+            <td style="padding:16px 24px 14px 24px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:separate;border-spacing:8px 0;">
+                <tr>
+                  <td width="33%" style="width:33%;padding:11px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;font-variant-numeric:tabular-nums;">
+                    <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">Reste à acheter</div>
+                    <div style="font-size:21px;font-weight:800;color:#0f172a;margin-top:4px;">{esc(fmt_eur(total_remaining, 0))}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:3px;">{kpi1_sub_html}</div>
+                  </td>
+                  <td width="33%" style="width:33%;padding:11px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;font-variant-numeric:tabular-nums;">
+                    <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">{esc(kpi2_label)}</div>
+                    <div style="font-size:21px;font-weight:800;color:{kpi2_color};margin-top:4px;">{esc(kpi2_val)}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:3px;">{kpi2_sub_html}</div>
+                  </td>
+                  <td width="33%" style="width:33%;padding:11px 10px;background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;text-align:center;vertical-align:top;font-variant-numeric:tabular-nums;">
+                    <div style="font-size:10px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;">{esc(kpi3_label)}</div>
+                    <div style="font-size:21px;font-weight:800;color:{kpi3_color};margin-top:4px;">{esc(kpi3_val)}</div>
+                    <div style="font-size:10px;color:#64748b;margin-top:3px;">{esc(kpi3_sub)}</div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+{body_sections_html}
 
           <!-- PIED DE PAGE -->
           <tr>
-            <td style="padding:14px 24px 18px 24px;background-color:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 11px 11px;">
-              <div style="font-size:11px;color:#64748b;line-height:1.55;">
-                <strong>Sources :</strong> {esc(sources_footer)}<br>
-                <strong>Codes promo &amp; bundles :</strong> {esc(promo_footer)}<br>
-                <strong>Filtres &amp; exclusions :</strong> {esc(excluded_footer)}<br>
-                <strong>Déjà possédé (ignoré) :</strong> {esc(already_owned)} · <strong>Historique :</strong> {esc(phase_txt)}, <code>auto_update_targets: {auto_flag}</code> (total cibles obligatoires rest. {esc(fmt_eur(total_target_watching, 0))}).<br>
-                <strong>Astuce Amazon EU :</strong> poser des alertes gratuites Keepa sur les ASIN (.fr/.de/.es/.it) complète la veille sur les ventes flash bloquées au scraping direct.
+            <td style="padding:12px 24px 16px 24px;background-color:#f8fafc;border-top:1px solid #e2e8f0;border-radius:0 0 11px 11px;">
+              <div style="font-size:10.5px;color:#64748b;line-height:1.55;">
+                <strong>Sources :</strong> {esc(sources_footer)} {esc(promo_footer)}<br>
+                <strong>Suivi :</strong> {esc(phase_txt)} · <code>auto_update_targets: {auto_flag}</code> · cibles obl. {esc(fmt_eur(total_target_watching, 0))} · déjà possédé : {esc(already_owned)}.<br>
+                <strong>Filtres :</strong> {esc(excluded_footer)}
               </div>
             </td>
           </tr>
@@ -1324,6 +1499,7 @@ def main() -> int:
                 "active_odr": active_odr,
                 "triggered_evening": triggered_evening,
                 "is_new_buy": is_new_buy,
+                "is_new_low": is_new_low,
                 "newly_critical": newly_critical,
                 "drop_vs_morning_pct": drop_vs_morning_pct,
             }

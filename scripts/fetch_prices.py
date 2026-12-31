@@ -36,6 +36,7 @@ from common import (  # noqa: E402
     normalize_merchant,
     parse_euro,
     parse_iso_dt,
+    truncate_words,
 )
 
 USER_AGENT = "Mozilla/5.0"
@@ -902,23 +903,154 @@ def parse_compumsa(
     }
 
 
+def _fmt_promo_num(val: float) -> str:
+    if abs(val - round(val)) < 1e-6:
+        return str(int(round(val)))
+    return f"{val:.2f}".replace(".", ",")
+
+
+def _discount_range_label(pcts: list[float], eurs: list[float]) -> tuple[str, str]:
+    """Return (discount_label, human_amount_text) for aggregated promo amounts."""
+    if eurs and not pcts:
+        lo, hi = min(eurs), max(eurs)
+        if abs(hi - lo) < 0.01:
+            txt = f"{_fmt_promo_num(lo)} €"
+        else:
+            txt = f"{_fmt_promo_num(lo)} à {_fmt_promo_num(hi)} €"
+        return f"-{txt}", txt
+    if pcts:
+        lo, hi = min(pcts), max(pcts)
+        if abs(hi - lo) < 0.01:
+            txt = f"{_fmt_promo_num(lo)} %"
+        else:
+            txt = f"{_fmt_promo_num(lo)} à {_fmt_promo_num(hi)} %"
+        return f"-{txt}", txt
+    return "", ""
+
+
 def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
-    """Extract plausible uppercase promo codes from TopAchat HTML, rejecting French stopwords."""
+    """Extract plausible uppercase promo codes from TopAchat HTML, rejecting French stopwords.
+
+    Aggregates repeated codes (e.g. ISEKAI across multiple SKUs), strips legal boilerplate,
+    avoids mid-word truncation, and tags each promo with scope ('selection' | 'sitewide')
+    and discount_label (e.g. '-30 %', '-15 à 50 €').
+    """
     text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", body, flags=re.S | re.I)
     text = strip_tags(text)
-    seen_codes: dict[str, str] = {}
+
     pat = re.compile(r"(?:code\s+promo|avec\s+le\s+code|code\s*:)\s+([A-Z0-9][A-Z0-9_-]{2,19})\b")
+    tpl_pat = re.compile(r"TopAchat\s+t['’]offre\s+(.+?)\s+Pour\s+profiter", re.I | re.S)
+    legal_pat = re.compile(r"\*?\s*ce\s+coupon\s+de\s+r[ée]duction\b.*$", re.I | re.S)
+    selection_pat = re.compile(r"produits?\s+ci-dessous|s[ée]lection", re.I)
+    disc_pat = re.compile(r"-\s*(\d+(?:[.,]\d+)?)\s*(%|€)|(\d+(?:[.,]\d+)?)\s*(%|€\s+de\s+r[ée]duction)", re.I)
+    amount_in_tpl_pat = re.compile(r"(\d+(?:[.,]\d+)?)\s*(%|€)")
+
+    agg: dict[str, dict[str, Any]] = {}
     for m in pat.finditer(text):
         code_tok = m.group(1)
         if code_tok in PROMO_STOPWORDS:
             continue
         if len(code_tok) < 4 and not re.search(r"\d", code_tok):
             continue
-        if code_tok not in seen_codes:
-            start = max(0, m.start() - 45)
-            end = min(len(text), m.end() + 100)
-            seen_codes[code_tok] = re.sub(r"\s+", " ", text[start:end]).strip()
-    return [{"code": k, "snippet": v} for k, v in seen_codes.items()]
+
+        entry = agg.setdefault(
+            code_tok,
+            {
+                "pcts": [],
+                "eurs": [],
+                "scopes": set(),
+                "is_tpl": False,
+                "fallback_snippet": "",
+                "raw_tpl_offer": "",
+            },
+        )
+
+        before = text[max(0, m.start() - 220) : m.start()]
+        tpl_matches = list(tpl_pat.finditer(before))
+        if tpl_matches:
+            entry["is_tpl"] = True
+            offer_raw = re.sub(r"\s+", " ", tpl_matches[-1].group(1)).strip()
+            offer_raw = legal_pat.sub("", offer_raw).strip()
+            if not entry["raw_tpl_offer"]:
+                entry["raw_tpl_offer"] = offer_raw
+            entry["scopes"].add("selection" if selection_pat.search(offer_raw) else "sitewide")
+            for am in amount_in_tpl_pat.finditer(offer_raw):
+                val = parse_euro(am.group(1))
+                if val is None or val <= 0:
+                    continue
+                if am.group(2) == "%":
+                    entry["pcts"].append(val)
+                else:
+                    entry["eurs"].append(val)
+            continue
+
+        # Generic promo context snapped to word/sentence boundaries
+        start = max(0, m.start() - 60)
+        end = min(len(text), m.end() + 90)
+        if start > 0 and not text[start - 1].isspace():
+            sp = text.find(" ", start, m.start())
+            if sp != -1:
+                start = sp + 1
+        if end < len(text) and not text[end].isspace():
+            sp = text.rfind(" ", m.end(), end)
+            if sp != -1:
+                end = sp
+
+        raw_ctx = re.sub(r"\s+", " ", text[start:end]).strip()
+        raw_ctx = legal_pat.sub("", raw_ctx).strip()
+        # Drop unrelated preceding sentence if separated by '! ' or '. ' before the promo code
+        before_code = text[start : m.start()]
+        sent_breaks = list(re.finditer(r"[!.?]\s+", before_code))
+        if sent_breaks:
+            rel_start = sent_breaks[-1].end()
+            cand = text[start + rel_start : end]
+            cand = legal_pat.sub("", re.sub(r"\s+", " ", cand)).strip()
+            if cand:
+                raw_ctx = cand
+        # Drop unrelated trailing sentence after a clear sentence break following the code
+        after_rel = m.end() - (start + (sent_breaks[-1].end() if sent_breaks else 0))
+        if 0 < after_rel < len(raw_ctx):
+            tail_break = re.search(r"[!.?]\s+(?=[A-ZÀ-Ü])", raw_ctx[after_rel:])
+            if tail_break:
+                raw_ctx = raw_ctx[: after_rel + tail_break.start() + 1].strip()
+        # Trim trailing generic boilerplate starting with "Remise spéciale" etc. if followed by another code word
+        raw_ctx = truncate_words(raw_ctx, 115)
+
+        entry["scopes"].add("selection" if selection_pat.search(raw_ctx) else "sitewide")
+        for dm in disc_pat.finditer(raw_ctx):
+            num_s = dm.group(1) or dm.group(3)
+            unit_s = (dm.group(2) or dm.group(4) or "").strip()
+            val = parse_euro(num_s)
+            if val is None or val <= 0:
+                continue
+            if "%" in unit_s:
+                entry["pcts"].append(val)
+            elif "€" in unit_s:
+                entry["eurs"].append(val)
+        if not entry["fallback_snippet"]:
+            entry["fallback_snippet"] = raw_ctx
+
+    results: list[dict[str, str]] = []
+    for code_tok, info in agg.items():
+        scope = "selection" if ("selection" in info["scopes"] and "sitewide" not in info["scopes"]) else "sitewide"
+        discount_label, amt_txt = _discount_range_label(info["pcts"], info["eurs"])
+        if info["is_tpl"]:
+            if amt_txt:
+                scope_desc = "sélection produits TopAchat" if scope == "selection" else "offre TopAchat"
+                snippet = f"{amt_txt} de réduction immédiate ({scope_desc})"
+            else:
+                snippet = truncate_words(info["raw_tpl_offer"], 115)
+        else:
+            snippet = info["fallback_snippet"]
+        results.append(
+            {
+                "code": code_tok,
+                "snippet": snippet,
+                "scope": scope,
+                "discount_label": discount_label,
+            }
+        )
+    return results
 
 
 def fetch_topachat_promos(url: str) -> dict[str, Any]:

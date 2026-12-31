@@ -236,6 +236,20 @@ def esc(text: Any) -> str:
     return html_lib.escape(str(text if text is not None else ""))
 
 
+def truncate_words(text: str, max_len: int) -> str:
+    """Trim text cleanly on a word boundary and append '…' when truncated."""
+    cleaned = re.sub(r"\s+", " ", (text or "")).strip()
+    if max_len <= 1 or len(cleaned) <= max_len:
+        return cleaned
+    cut = cleaned[: max_len - 1]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    cut = cut.rstrip(" ,;:-–—·(")
+    if not cut:
+        cut = cleaned[: max_len - 1]
+    return cut + "…"
+
+
 def evaluate_status(
     total_eur: float,
     comp: dict[str, Any],

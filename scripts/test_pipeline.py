@@ -772,6 +772,153 @@ class TestVeillePipeline(unittest.TestCase):
             proc = subprocess.run(["node", f.name], capture_output=True, text=True, check=True)
             self.assertIn("NODE_JS_PURE_TESTS_OK", proc.stdout)
 
+    def test_email_readability_promos_min_gating_and_layout(self) -> None:
+        # 1. Word-boundary truncation never cuts mid-word
+        self.assertEqual(common.truncate_words("hello world example sentence", 18), "hello world…")
+        self.assertEqual(common.truncate_words("short text", 30), "short text")
+
+        # 2. TopAchat real template aggregation, boilerplate removal, and scope tagging
+        real_topachat_html = """
+        <div>TopAchat t'offre 30 % de réduction immédiate sur les produits ci-dessous
+        Pour profiter de cette réduction de 30 %, il suffit d'entrer le code promo CHIBI dans ton panier
+        *Ce coupon de réduction est utilisable sur les commandes sur le site uniquement</div>
+        <div>TopAchat t'offre 15.00 € de réduction immédiate sur le produit ci-dessous
+        Pour profiter de cette réduction de 15.00 €, il suffit d'entrer le code promo ISEKAI dans ton panier
+        *Ce coupon de réduction est utilisable sur les commandes sur le site uniquement</div>
+        <div>TopAchat t'offre 50.00 € de réduction immédiate sur le produit ci-dessous
+        Pour profiter de cette réduction de 50.00 €, il suffit d'entrer le code promo ISEKAI dans ton panier
+        *Ce coupon de réduction est utilisable sur les commandes sur le site uniquement</div>
+        <div>-7% dès 1000€ avec le code SOLDES7 jusqu'au 13/01</div>
+        """
+        promos = fetch_prices.extract_topachat_promos_from_html(real_topachat_html)
+        by_code = {p["code"]: p for p in promos}
+        self.assertEqual(set(by_code.keys()), {"CHIBI", "ISEKAI", "SOLDES7"})
+        self.assertEqual(by_code["CHIBI"]["scope"], "selection")
+        self.assertEqual(by_code["CHIBI"]["discount_label"], "-30 %")
+        self.assertNotIn("est util", by_code["CHIBI"]["snippet"])
+        self.assertNotIn("tte réduction", by_code["CHIBI"]["snippet"])
+        self.assertEqual(by_code["ISEKAI"]["scope"], "selection")
+        self.assertEqual(by_code["ISEKAI"]["discount_label"], "-15 à 50 €")
+        self.assertEqual(by_code["SOLDES7"]["scope"], "sitewide")
+        self.assertEqual(by_code["SOLDES7"]["discount_label"], "-7 %")
+
+        # 3. render_html layout invariants: smart MIN gating, total row, optimizations below main table, validate KPI regex
+        cfg = make_test_cfg()
+        items = [
+            {
+                "comp": cfg["components"][0],
+                "row": {
+                    "component": "Boîtier Test",
+                    "variant": "V1",
+                    "price_eur": "180.10",
+                    "shipping_eur": "9.90",
+                    "total_eur": "190.00",
+                    "merchant": "Alternate.fr",
+                    "url": "https://www.alternate.fr/p/1",
+                },
+                "prev_total": 190.0,
+                "rolling_max_7d": 190.0,
+                "status": "ATTENDRE",
+                "status_reason": "+15,2 % vs cible",
+                "critical_stock": False,
+                "critical_reason": "",
+                "reliable_in_stock_count": 3,
+                "stock_units": None,
+                "stock_tier": "immediate",
+                "stock_text": "En stock",
+                "variant_changed": False,
+                "short_note": "Alternate.fr (+9,90 € port FR).",
+                "active_odr": None,
+                "triggered_evening": False,
+                "is_new_buy": False,
+                "is_new_low": False,
+            },
+            {
+                "comp": cfg["components"][1],
+                "row": {
+                    "component": "CPU Test",
+                    "variant": "Boxed",
+                    "price_eur": "430.00",
+                    "shipping_eur": "0.00",
+                    "total_eur": "430.00",
+                    "merchant": "Galaxus.fr",
+                    "url": "https://www.galaxus.fr/p/2",
+                },
+                "prev_total": 440.0,
+                "rolling_max_7d": 440.0,
+                "status": "SURVEILLER",
+                "status_reason": "nouveau min",
+                "critical_stock": False,
+                "critical_reason": "",
+                "reliable_in_stock_count": 5,
+                "stock_units": None,
+                "stock_tier": "immediate",
+                "stock_text": "En stock",
+                "variant_changed": False,
+                "short_note": "Baisse récente.",
+                "active_odr": None,
+                "triggered_evening": False,
+                "is_new_buy": False,
+                "is_new_low": True,
+            },
+        ]
+        meta = {
+            "promos": {"url": "https://www.topachat.com/bon-plan", "promos": promos},
+            "cart_scenarios": [
+                {
+                    "merchant": "Compumsa.eu",
+                    "item_count": 2,
+                    "components": ["Boîtier Test", "CPU Test"],
+                    "cart_total_eur": 610.0,
+                    "net_cart_total_eur": 610.0,
+                    "best_individual_total_eur": 620.0,
+                    "delta_eur": -10.0,
+                    "net_delta_eur": -10.0,
+                    "is_cheaper": True,
+                }
+            ],
+            "dealabs": {
+                "matches": [
+                    {
+                        "title": "AMD Ryzen 7 9800X3D boxed super longue description pour vérifier la troncature propre sans couper un mot important",
+                        "merchant": "Amazon.de",
+                        "price_raw": "409 €",
+                        "feed_region": "DE",
+                        "is_odr_or_bundle": False,
+                        "url": "https://www.mydealz.de/deals/test",
+                    }
+                ]
+            },
+        }
+        # Init phase (days_count=4 < 7): no '= MIN' spam on tied row; 'NOUVEAU MIN' on real new low
+        html_init = update_and_render.render_html(
+            cfg, "morning", "2026-12-31", items, [], 630.0, 4, meta
+        )
+        self.assertNotIn(">= MIN<", html_init)
+        self.assertIn(">NOUVEAU MIN<", html_init)
+        self.assertIn("Total obligatoires (2)", html_init)
+        self.assertIn("Optimisations &amp; bons plans", html_init)
+        self.assertIn("Sélection TopAchat : CHIBI (-30 %) · ISEKAI (-15 à 50 €)", html_init)
+        self.assertIn("CODE SOLDES7", html_init)
+        self.assertLess(
+            html_init.index("Composants obligatoires restants"),
+            html_init.index("Optimisations &amp; bons plans"),
+        )
+        # Validate KPI regex compatibility (620 €)
+        m_kpi = re.search(
+            r"Reste à acheter</div>\s*<div[^>]*>\s*([0-9\s\xa0\u202f]+)(?:&nbsp;)?\s*€",
+            html_init,
+            re.I,
+        )
+        self.assertIsNotNone(m_kpi)
+        self.assertEqual(re.sub(r"[^\d]", "", m_kpi.group(1)), "620")
+
+        # After init phase (days_count=7 >= 7): tied row gets '= MIN'
+        html_mature = update_and_render.render_html(
+            cfg, "morning", "2026-12-31", items, [], 630.0, 7, meta
+        )
+        self.assertIn(">= MIN<", html_mature)
+
 
 if __name__ == "__main__":
     unittest.main()

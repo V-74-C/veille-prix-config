@@ -1,7 +1,7 @@
 {
   "currency": "EUR",
   "region": "FR",
-  "dashboard_url": null,
+  "dashboard_url": "https://v-74-c.github.io/veille-prix-config/",
   "pricing_rules": {
     "auto_update_targets": false,
     "allow_supplier_for_buy": false,

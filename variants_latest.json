@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "fetched_at_iso": "2027-01-01T12:40:12.864261+01:00",
+  "fetched_at_iso": "2027-01-01T13:12:51.056379+01:00",
   "components": {
     "Thermaltake The Tower 600 - Bumblebee": {
       "category": "Boîtier",
@@ -35,15 +35,15 @@
           "ean": "730143315289",
           "keepa_asin": "B0DKFMSMYK",
           "in_stock": true,
-          "best_total_eur": 460.9,
-          "price_eur": 451.0,
-          "shipping_eur": 9.9,
-          "merchant": "Alternate.fr",
-          "source": "alternate.fr",
-          "url": "https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 9,
+          "best_total_eur": 451.35,
+          "price_eur": 444.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 3 à 6 jours",
+          "in_stock_merchants_count": 10,
           "delta_vs_cheapest_eur": 0.0
         }
       ]
@@ -66,7 +66,7 @@
           "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 6,
+          "in_stock_merchants_count": 7,
           "delta_vs_cheapest_eur": 0.0
         },
         {
@@ -82,7 +82,7 @@
           "url": "https://www.amazon.fr/dp/B0DPKVF29H",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
+          "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 122.27
         }
       ]
@@ -105,7 +105,7 @@
           "url": "https://www.comparateur-gamer.fr/prix/pny-rtx-5070ti-16gb-overclocked-triple-fan-v1-751492794594",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
+          "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 0.0
         },
         {
@@ -121,7 +121,7 @@
           "url": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34862-msi-geforce-rtx-5070-ti-16g-ventus-3x-oc.html",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 8,
+          "in_stock_merchants_count": 9,
           "delta_vs_cheapest_eur": 25.91
         },
         {
@@ -137,7 +137,7 @@
           "url": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
+          "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 105.0
         },
         {
@@ -153,7 +153,7 @@
           "url": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 4,
+          "in_stock_merchants_count": 5,
           "delta_vs_cheapest_eur": 112.81
         },
         {
@@ -185,24 +185,24 @@
           "url": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-gaming-oc-16g-4719331355562",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
+          "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 211.95
         },
         {
           "sku_label": "Asus TUF Gaming GeForce RTX 5070 Ti 16 Go OC (Noir)",
           "ean": "4711387861455",
           "keepa_asin": "B0DVH1Y9VN",
-          "in_stock": false,
-          "best_total_eur": null,
-          "price_eur": null,
-          "shipping_eur": null,
-          "merchant": "—",
-          "source": "—",
-          "url": "https://www.comparateur-gamer.fr/prix/asus-geforce-rtx-5070-ti-tuf-gaming-oc-4711387861455",
-          "stock_tier": "out_of_stock",
-          "stock_text": "Rupture",
-          "in_stock_merchants_count": 0,
-          "delta_vs_cheapest_eur": null
+          "in_stock": true,
+          "best_total_eur": 2074.35,
+          "price_eur": 2067.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/90YV0MD0-M0NA00-Asus-TUF-Gaming-GeForce-RTX-5070-Ti-16GB-OC-TUF-RTX5070TI-O16G-GAMING-Carte-graphique-Nvidia-16982",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 3 à 4 jours",
+          "in_stock_merchants_count": 1,
+          "delta_vs_cheapest_eur": 529.36
         },
         {
           "sku_label": "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC V2",
@@ -228,6 +228,22 @@
       "target_price_eur": 660,
       "variants": [
         {
+          "sku_label": "Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)",
+          "ean": "740617342994",
+          "keepa_asin": "B0CYHC58P6",
+          "in_stock": true,
+          "best_total_eur": 656.35,
+          "price_eur": 649.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197",
+          "stock_tier": "immediate",
+          "stock_text": "en stock",
+          "in_stock_merchants_count": 6,
+          "delta_vs_cheapest_eur": 0.0
+        },
+        {
           "sku_label": "Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)",
           "ean": "840006673293",
           "keepa_asin": "B0CBRJ63RT",
@@ -240,56 +256,40 @@
           "url": "https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 4,
-          "delta_vs_cheapest_eur": 0.0
+          "in_stock_merchants_count": 5,
+          "delta_vs_cheapest_eur": 46.54
         },
         {
           "sku_label": "G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)",
           "ean": "4713294230539",
           "keepa_asin": "B0BYWB3ZXF",
           "in_stock": true,
-          "best_total_eur": 779.0,
-          "price_eur": 779.0,
-          "shipping_eur": 0.0,
-          "merchant": "PCcomponentes",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/g-skill-flare-x5-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230539",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 5,
-          "delta_vs_cheapest_eur": 76.11
-        },
-        {
-          "sku_label": "Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)",
-          "ean": "740617342994",
-          "keepa_asin": "B0CYHC58P6",
-          "in_stock": true,
-          "best_total_eur": 799.99,
-          "price_eur": 799.99,
-          "shipping_eur": 0.0,
-          "merchant": "Fnac",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/kingston-fury-beast-2x16go-32-go-ddr5-6000-mhz-cl30-740617342994",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 5,
-          "delta_vs_cheapest_eur": 97.1
+          "best_total_eur": 741.35,
+          "price_eur": 734.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-FX5-G.Skill-Flare-X5-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-13954",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 4 jours",
+          "in_stock_merchants_count": 6,
+          "delta_vs_cheapest_eur": 85.0
         },
         {
           "sku_label": "G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir / AMD EXPO)",
           "ean": "4713294230454",
           "keepa_asin": "B0BFCV7JZ8",
           "in_stock": true,
-          "best_total_eur": 800.51,
-          "price_eur": 800.51,
-          "shipping_eur": 0.0,
-          "merchant": "PCcomponentes",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/g-skill-trident-z5-neo-black-2x16go-32-go-ddr5-6000-mhz-cl30-4713294230454",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 1,
-          "delta_vs_cheapest_eur": 97.62
+          "best_total_eur": 761.35,
+          "price_eur": 754.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/F5-6000J3038F16GX2-TZ5N-G.Skill-Trident-Z5-Neo-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-38-38-96-noir-12326",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 3 jours",
+          "in_stock_merchants_count": 2,
+          "delta_vs_cheapest_eur": 105.0
         }
       ]
     },
@@ -303,15 +303,15 @@
           "ean": "5056547204130",
           "keepa_asin": "B0D9GWDTHZ",
           "in_stock": true,
-          "best_total_eur": 249.99,
-          "price_eur": 249.99,
-          "shipping_eur": 0.0,
-          "merchant": "Cybertek",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/nzxt-kraken-elite-360-360mm-noir-5056547204130",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 4,
+          "best_total_eur": 243.35,
+          "price_eur": 236.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 6 jours",
+          "in_stock_merchants_count": 5,
           "delta_vs_cheapest_eur": 0.0
         }
       ]
@@ -334,7 +334,7 @@
           "url": "https://infomaxparis.com/fr/ssd-pc-gamer/32631-samsung-ssd-990-pro-m2-pcie-40-nvme-2to.html",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 7,
+          "in_stock_merchants_count": 8,
           "delta_vs_cheapest_eur": 0.0
         },
         {
@@ -342,16 +342,16 @@
           "ean": "718037891408",
           "keepa_asin": "B0B7CMZ3QH",
           "in_stock": true,
-          "best_total_eur": 510.3,
-          "price_eur": 510.3,
-          "shipping_eur": 0.0,
-          "merchant": "PCcomponentes",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/western-digital-disque-dur-sn850x-nvme-ssd-2tb-interne-718037891408",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 1,
-          "delta_vs_cheapest_eur": 59.4
+          "best_total_eur": 507.35,
+          "price_eur": 500.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/WDS200T2X0E-Western-Digital-Black-SN850X-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-12249",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 4 jours",
+          "in_stock_merchants_count": 2,
+          "delta_vs_cheapest_eur": 56.45
         }
       ]
     },
@@ -373,7 +373,7 @@
           "url": "https://www.amazon.fr/dp/B0D9C1DT62",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 10,
+          "in_stock_merchants_count": 11,
           "delta_vs_cheapest_eur": 0.0
         },
         {
@@ -381,16 +381,16 @@
           "ean": "4711173878438",
           "keepa_asin": "B0CSN7KNF6",
           "in_stock": true,
-          "best_total_eur": 179.99,
-          "price_eur": 179.99,
-          "shipping_eur": 0.0,
-          "merchant": "RueDuCommerce",
-          "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/seasonic-focus-gx-850-atx-3-2024-black-4711173878438",
-          "stock_tier": "immediate",
-          "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
-          "delta_vs_cheapest_eur": 37.5
+          "best_total_eur": 179.35,
+          "price_eur": 172.9,
+          "shipping_eur": 6.45,
+          "merchant": "Compumsa.eu",
+          "source": "compumsa.eu",
+          "url": "https://www.compumsa.eu/item/FOCUS-GX-850-V4-Seasonic-Focus-GX-850W-(2024)-Alimentation-modulaire-80!2b-Gold-ATX-3.1-12V-2x6-16347",
+          "stock_tier": "supplier",
+          "stock_text": "Fourn. 1 à 3 jours",
+          "in_stock_merchants_count": 4,
+          "delta_vs_cheapest_eur": 36.86
         }
       ]
     }
@@ -544,6 +544,71 @@
         "stock_tier": "immediate",
         "optional": true,
         "url": "https://www.comparateur-gamer.fr/prix/samsung-ssd-990-pro-2-to-8806094215038"
+      }
+    },
+    "Compumsa.eu": {
+      "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": {
+        "sku_label": "Kingston Fury Beast (KF560C30BBEK2-32 / Noir / AMD EXPO)",
+        "price_eur": 649.9,
+        "shipping_eur": 6.45,
+        "total_eur": 656.35,
+        "stock_tier": "immediate",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/KF560C30BBEK2-32-Kingston-Fury-Beast-Kit-m!c3!a9moire-32GB-(2x16)-DDR5-6000-CL30-36-36-15197"
+      },
+      "AMD Ryzen 7 9800X3D": {
+        "sku_label": "Boxed (boîte / sans ventirad)",
+        "price_eur": 444.9,
+        "shipping_eur": 6.45,
+        "total_eur": 451.35,
+        "stock_tier": "supplier",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/100-100001084WOF-AMD-Ryzen-7-9800X3D-Processeur-AM5-8C-16T-4.7-5.2GHz-96MB-120W-Zen-5-Granite-Ridge-BOX-sans-ventirad-16314"
+      },
+      "Alimentation 850W ATX 3.1": {
+        "sku_label": "Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)",
+        "price_eur": 167.9,
+        "shipping_eur": 6.45,
+        "total_eur": 174.35,
+        "stock_tier": "supplier",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/CP-9020270-EU-Corsair-RM850x-(2024)-850W-Alimentation-modulaire-Cybenetics-Gold-ATX-3.1-12V-2x6-16341"
+      },
+      "Carte mère ATX B850 WiFi": {
+        "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+        "price_eur": 220.9,
+        "shipping_eur": 6.45,
+        "total_eur": 227.35,
+        "stock_tier": "supplier",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/90MB1J30-M0EAY0-Asus-TUF-Gaming-B850-Plus-WIFI-Carte-m!c3!a8re-AMD-AM5-ATX-B850-DDR5-Wi-Fi-16484"
+      },
+      "NZXT Kraken Elite 360 (Noir, non-RGB)": {
+        "sku_label": "2024 / v2 (RL-KN36E-B2 / Noir / vent. non-RGB)",
+        "price_eur": 236.9,
+        "shipping_eur": 6.45,
+        "total_eur": 243.35,
+        "stock_tier": "supplier",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/RL-KN36E-B2-NZXT-Kraken-Elite-360-Matte-Black-(2024)-Watercooling-360mm-noir-mat-16212"
+      },
+      "RTX 5070 Ti 16 Go (Noire)": {
+        "sku_label": "MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)",
+        "price_eur": 1638.9,
+        "shipping_eur": 6.45,
+        "total_eur": 1645.35,
+        "stock_tier": "supplier",
+        "optional": false,
+        "url": "https://www.compumsa.eu/item/V531-092R-MSI-GeForce-RTX-5070-Ti-16GB-Ventus-3X-OC-Carte-graphique-Nvidia-16993"
+      },
+      "SSD NVMe M.2 2 To (optionnel)": {
+        "sku_label": "Samsung 990 Pro 2 To (MZ-V9P2T0BW / sans dissipateur)",
+        "price_eur": 458.9,
+        "shipping_eur": 6.45,
+        "total_eur": 465.35,
+        "stock_tier": "supplier",
+        "optional": true,
+        "url": "https://www.compumsa.eu/item/MZ-V9P2T0BW-Samsung-990-PRO-2TB-SSD-M.2-2280-PCIe-4.0-NVMe-13409"
       }
     },
     "Cybertek": {

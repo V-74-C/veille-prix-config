@@ -1,28 +1,28 @@
 {
   "date": "2027-01-01",
   "mode": "morning",
-  "updated_at_iso": "2027-01-01T12:40:52.566883+01:00",
+  "updated_at_iso": "2027-01-01T13:13:10.414777+01:00",
   "critical_stock_components": [
     "Thermaltake The Tower 600 - Bumblebee"
   ],
   "reliable_in_stock_counts": {
     "Thermaltake The Tower 600 - Bumblebee": 1,
-    "AMD Ryzen 7 9800X3D": 9,
-    "Carte mère ATX B850 WiFi": 7,
-    "RTX 5070 Ti 16 Go (Noire)": 10,
-    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 9,
-    "NZXT Kraken Elite 360 (Noir, non-RGB)": 4,
-    "SSD NVMe M.2 2 To (optionnel)": 7,
-    "Alimentation 850W ATX 3.1": 10
+    "AMD Ryzen 7 9800X3D": 10,
+    "Carte mère ATX B850 WiFi": 8,
+    "RTX 5070 Ti 16 Go (Noire)": 11,
+    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 10,
+    "NZXT Kraken Elite 360 (Noir, non-RGB)": 5,
+    "SSD NVMe M.2 2 To (optionnel)": 8,
+    "Alimentation 850W ATX 3.1": 11
   },
   "stock_units": {},
   "best_prices_eur": {
     "Thermaltake The Tower 600 - Bumblebee": 186.8,
-    "AMD Ryzen 7 9800X3D": 460.9,
+    "AMD Ryzen 7 9800X3D": 451.35,
     "Carte mère ATX B850 WiFi": 196.35,
     "RTX 5070 Ti 16 Go (Noire)": 1544.99,
-    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 702.89,
-    "NZXT Kraken Elite 360 (Noir, non-RGB)": 249.99,
+    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 656.35,
+    "NZXT Kraken Elite 360 (Noir, non-RGB)": 243.35,
     "SSD NVMe M.2 2 To (optionnel)": 450.9,
     "Alimentation 850W ATX 3.1": 142.49
   },

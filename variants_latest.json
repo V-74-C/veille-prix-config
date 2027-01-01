@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "fetched_at_iso": "2027-01-01T13:12:51.056379+01:00",
+  "fetched_at_iso": "2027-01-01T18:30:51.442640+01:00",
   "components": {
     "Thermaltake The Tower 600 - Bumblebee": {
       "category": "Boîtier",
@@ -58,8 +58,8 @@
           "ean": "4711387781609",
           "keepa_asin": "B0DP5DQPRC",
           "in_stock": true,
-          "best_total_eur": 196.35,
-          "price_eur": 196.35,
+          "best_total_eur": 170.57,
+          "price_eur": 170.57,
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
@@ -83,7 +83,7 @@
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 4,
-          "delta_vs_cheapest_eur": 122.27
+          "delta_vs_cheapest_eur": 148.05
         }
       ]
     },
@@ -248,8 +248,8 @@
           "ean": "840006673293",
           "keepa_asin": "B0CBRJ63RT",
           "in_stock": true,
-          "best_total_eur": 702.89,
-          "price_eur": 702.89,
+          "best_total_eur": 692.9,
+          "price_eur": 692.9,
           "shipping_eur": 0.0,
           "merchant": "PCcomponentes",
           "source": "comparateur-gamer.fr",
@@ -257,7 +257,7 @@
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 5,
-          "delta_vs_cheapest_eur": 46.54
+          "delta_vs_cheapest_eur": 36.55
         },
         {
           "sku_label": "G.Skill Flare X5 (F5-6000J3038F16GX2-FX5 / Noir / AMD EXPO)",
@@ -464,18 +464,18 @@
       },
       "Carte mère ATX B850 WiFi": {
         "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
-        "price_eur": 196.35,
+        "price_eur": 170.57,
         "shipping_eur": 0.0,
-        "total_eur": 196.35,
+        "total_eur": 170.57,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.amazon.fr/dp/B0DP5DQPRC"
       },
       "RTX 5070 Ti 16 Go (Noire)": {
         "sku_label": "MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)",
-        "price_eur": 1571.0,
+        "price_eur": 1581.0,
         "shipping_eur": 0.0,
-        "total_eur": 1571.0,
+        "total_eur": 1581.0,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.amazon.fr/dp/B0DV9GC9SR"
@@ -493,27 +493,27 @@
       },
       "AMD Ryzen 7 9800X3D": {
         "sku_label": "Boxed (boîte / sans ventirad)",
-        "price_eur": 499.99,
+        "price_eur": 494.43,
         "shipping_eur": 4.99,
-        "total_eur": 504.98,
+        "total_eur": 499.42,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289"
       },
       "Alimentation 850W ATX 3.1": {
         "sku_label": "Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)",
-        "price_eur": 142.8,
+        "price_eur": 146.9,
         "shipping_eur": 4.99,
-        "total_eur": 147.79,
+        "total_eur": 151.89,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445"
       },
       "Carte mère ATX B850 WiFi": {
         "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
-        "price_eur": 212.89,
+        "price_eur": 212.9,
         "shipping_eur": 4.99,
-        "total_eur": 217.88,
+        "total_eur": 217.89,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609"
@@ -849,9 +849,9 @@
     "PCcomponentes": {
       "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": {
         "sku_label": "Corsair Vengeance (CMK32GX5M2B6000Z30 / Gris foncé-Noir / AMD EXPO)",
-        "price_eur": 702.89,
+        "price_eur": 692.9,
         "shipping_eur": 0.0,
-        "total_eur": 702.89,
+        "total_eur": 692.9,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/ddr5-corsair-vengeance-32-go-2x16go-6000-mhz-cas-30-840006673293"

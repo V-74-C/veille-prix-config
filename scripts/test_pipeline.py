@@ -20,6 +20,7 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 import common  # noqa: E402
 import fetch_prices  # noqa: E402
 import mark_purchased  # noqa: E402
+import publish_veille  # noqa: E402
 import update_and_render  # noqa: E402
 import validate  # noqa: E402
 
@@ -1553,6 +1554,186 @@ class TestVeillePipeline(unittest.TestCase):
             errs: list[str] = []
             validate.validate_config(cfg_path, errs)
             self.assertTrue(any("promo_pages['ldlc']" in e for e in errs))
+
+
+class TestPublishVeille(unittest.TestCase):
+    def _make_repo(self, tmp: str) -> Path:
+        repo = Path(tmp)
+        (repo / "price_history.csv").write_text("date,component\n", encoding="utf-8")
+        (repo / "rapport.html").write_text("<html></html>", encoding="utf-8")
+        return repo
+
+    def _cp(self, cmd: list[str], rc: int = 0, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(cmd, rc, stdout=stdout, stderr=stderr)
+
+    def test_parse_github_slug(self) -> None:
+        self.assertEqual(
+            publish_veille.parse_github_slug("https://github.com/V-74-C/veille-prix-config.git"),
+            "V-74-C/veille-prix-config",
+        )
+        self.assertEqual(
+            publish_veille.parse_github_slug("https://github.com/V-74-C/veille-prix-config"),
+            "V-74-C/veille-prix-config",
+        )
+        self.assertEqual(
+            publish_veille.parse_github_slug("git@github.com:V-74-C/veille-prix-config.git"),
+            "V-74-C/veille-prix-config",
+        )
+        self.assertIsNone(publish_veille.parse_github_slug("https://gitlab.com/user/repo.git"))
+
+    def test_error_classifiers(self) -> None:
+        self.assertTrue(publish_veille.is_policy_push_error("error: RPC failed; HTTP 403 curl 22"))
+        self.assertTrue(publish_veille.is_policy_push_error("Not allowed by policy"))
+        self.assertTrue(publish_veille.is_policy_push_error("remote: error: GH006: Protected branch update failed"))
+        self.assertFalse(publish_veille.is_policy_push_error("! [rejected] main -> main (fetch first)"))
+
+        self.assertTrue(publish_veille.is_non_fast_forward("! [rejected] main -> main (fetch first)"))
+        self.assertTrue(publish_veille.is_non_fast_forward("failed to push some refs (non-fast-forward)"))
+        self.assertFalse(publish_veille.is_non_fast_forward("HTTP 403 [rejected] not allowed by policy"))
+
+    def test_no_changes_skips_commit_and_push(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            res = publish_veille.publish_veille("morning", "msg", repo_dir=repo, runner=runner)
+        self.assertFalse(res["published"])
+        self.assertEqual(res["reason"], "no_changes")
+        self.assertFalse(any(c[:2] == ["git", "commit"] for c in calls))
+        self.assertFalse(any(c[:2] == ["git", "push"] for c in calls))
+
+    def test_direct_main_push_succeeds(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "diff", "--cached"] and "--quiet" in cmd:
+                return self._cp(cmd, rc=1)
+            if cmd[:2] == ["git", "rev-parse"]:
+                return self._cp(cmd, rc=0, stdout="abc1234\n")
+            if cmd[:2] == ["git", "show"]:
+                return self._cp(cmd, rc=0, stdout="price_history.csv\nrapport.html\n")
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            res = publish_veille.publish_veille("morning", "feat(veille): test", repo_dir=repo, runner=runner)
+        self.assertTrue(res["published"])
+        self.assertEqual(res["method"], "direct_main")
+        self.assertEqual(res["commit"], "abc1234")
+        self.assertEqual(res["branch"], "main")
+        self.assertIsNone(res["pr_url"])
+        self.assertIn(["git", "push", "origin", "HEAD:main"], calls)
+        self.assertFalse(any(c[0] == "gh" for c in calls))
+
+    def test_fallback_403_pushes_branch_and_opens_pr(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "diff", "--cached"] and "--quiet" in cmd:
+                return self._cp(cmd, rc=1)
+            if cmd[:2] == ["git", "rev-parse"]:
+                return self._cp(cmd, rc=0, stdout="def5678\n")
+            if cmd[:2] == ["git", "show"]:
+                return self._cp(cmd, rc=0, stdout="price_history.csv\n")
+            if cmd == ["git", "push", "origin", "HEAD:main"]:
+                return self._cp(cmd, rc=1, stderr="error: RPC failed; HTTP 403 curl 22")
+            if cmd[:3] == ["git", "remote", "get-url"]:
+                return self._cp(cmd, rc=0, stdout="https://github.com/V-74-C/veille-prix-config.git\n")
+            if cmd[:3] == ["gh", "pr", "create"]:
+                return self._cp(cmd, rc=0, stdout="https://github.com/V-74-C/veille-prix-config/pull/42\n")
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            res = publish_veille.publish_veille(
+                "morning", "feat(veille): test 403", run_date="2027-01-01", repo_dir=repo, runner=runner
+            )
+        self.assertTrue(res["published"])
+        self.assertEqual(res["method"], "pr_auto_merge")
+        self.assertTrue(res["branch"].startswith("veille/auto-2027-01-01-morning-"))
+        self.assertEqual(res["pr_url"], "https://github.com/V-74-C/veille-prix-config/pull/42")
+        self.assertTrue(any(c[:3] == ["gh", "pr", "create"] for c in calls))
+        self.assertFalse(any(c[:2] == ["gh", "api"] for c in calls))
+
+    def test_fallback_graphql_403_uses_rest_api(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "diff", "--cached"] and "--quiet" in cmd:
+                return self._cp(cmd, rc=1)
+            if cmd[:2] == ["git", "rev-parse"]:
+                return self._cp(cmd, rc=0, stdout="999aaaa\n")
+            if cmd[:2] == ["git", "show"]:
+                return self._cp(cmd, rc=0, stdout="price_history.csv\n")
+            if cmd == ["git", "push", "origin", "HEAD:main"]:
+                return self._cp(cmd, rc=1, stderr="Not allowed by policy")
+            if cmd[:3] == ["git", "remote", "get-url"]:
+                return self._cp(cmd, rc=0, stdout="git@github.com:V-74-C/veille-prix-config.git\n")
+            if cmd[:3] == ["gh", "pr", "create"]:
+                return self._cp(cmd, rc=1, stderr="HTTP 403: GraphQL mutation blocked")
+            if cmd[:4] == ["gh", "api", "-X", "POST"]:
+                return self._cp(cmd, rc=0, stdout="https://github.com/V-74-C/veille-prix-config/pull/77\n")
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            res = publish_veille.publish_veille(
+                "evening", "feat(veille): test rest", run_date="2027-01-01", repo_dir=repo, runner=runner
+            )
+        self.assertTrue(res["published"])
+        self.assertEqual(res["method"], "pr_auto_merge")
+        self.assertEqual(res["pr_url"], "https://github.com/V-74-C/veille-prix-config/pull/77")
+        self.assertTrue(any(c[:4] == ["gh", "api", "-X", "POST"] and "repos/V-74-C/veille-prix-config/pulls" in c for c in calls))
+
+    def test_non_fast_forward_raises_without_pr(self) -> None:
+        calls: list[list[str]] = []
+
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            calls.append(cmd)
+            if cmd[:3] == ["git", "diff", "--cached"] and "--quiet" in cmd:
+                return self._cp(cmd, rc=1)
+            if cmd[:2] == ["git", "rev-parse"]:
+                return self._cp(cmd, rc=0, stdout="111bbbb\n")
+            if cmd[:2] == ["git", "show"]:
+                return self._cp(cmd, rc=0, stdout="price_history.csv\n")
+            if cmd == ["git", "push", "origin", "HEAD:main"]:
+                return self._cp(cmd, rc=1, stderr="! [rejected] main -> main (fetch first)")
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            with self.assertRaises(RuntimeError) as ctx:
+                publish_veille.publish_veille("morning", "msg", repo_dir=repo, runner=runner)
+        self.assertIn("non-fast-forward", str(ctx.exception))
+        self.assertFalse(any(c[0] == "gh" for c in calls))
+        self.assertFalse(any("refs/heads/veille/auto-" in " ".join(c) for c in calls))
+
+    def test_fallback_branch_push_failure_raises(self) -> None:
+        def runner(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+            if cmd[:3] == ["git", "diff", "--cached"] and "--quiet" in cmd:
+                return self._cp(cmd, rc=1)
+            if cmd[:2] == ["git", "rev-parse"]:
+                return self._cp(cmd, rc=0, stdout="222cccc\n")
+            if cmd[:2] == ["git", "show"]:
+                return self._cp(cmd, rc=0, stdout="price_history.csv\n")
+            if cmd == ["git", "push", "origin", "HEAD:main"]:
+                return self._cp(cmd, rc=1, stderr="HTTP 403 forbidden")
+            if cmd[:3] == ["git", "push", "-u"]:
+                return self._cp(cmd, rc=1, stderr="HTTP 403 branch push denied")
+            return self._cp(cmd, rc=0)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = self._make_repo(tmp)
+            with self.assertRaises(RuntimeError) as ctx:
+                publish_veille.publish_veille("midday", "msg", repo_dir=repo, runner=runner)
+        self.assertIn("branch push denied", str(ctx.exception))
 
 
 if __name__ == "__main__":

@@ -1,32 +1,32 @@
 {
-  "date": "2026-12-31",
+  "date": "2027-01-01",
   "mode": "morning",
-  "updated_at_iso": "2026-12-31T16:02:31.933811+01:00",
+  "updated_at_iso": "2027-01-01T12:29:48.155094+01:00",
   "critical_stock_components": [
-    "NZXT Kraken Elite 360 (Noir, non-RGB)",
     "Thermaltake The Tower 600 - Bumblebee"
   ],
   "reliable_in_stock_counts": {
     "Thermaltake The Tower 600 - Bumblebee": 1,
-    "AMD Ryzen 7 9800X3D": 9,
-    "Carte mère ATX B850 WiFi": 8,
-    "RTX 5070 Ti 16 Go (Noire)": 11,
-    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 10,
-    "NZXT Kraken Elite 360 (Noir, non-RGB)": 5,
-    "SSD NVMe M.2 2 To (optionnel)": 8,
-    "Alimentation 850W ATX 3.1": 11
+    "AMD Ryzen 7 9800X3D": 8,
+    "Carte mère ATX B850 WiFi": 7,
+    "RTX 5070 Ti 16 Go (Noire)": 10,
+    "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 9,
+    "NZXT Kraken Elite 360 (Noir, non-RGB)": 4,
+    "SSD NVMe M.2 2 To (optionnel)": 7,
+    "Alimentation 850W ATX 3.1": 10
   },
-  "stock_units": {
-    "NZXT Kraken Elite 360 (Noir, non-RGB)": 5
-  },
+  "stock_units": {},
   "best_prices_eur": {
     "Thermaltake The Tower 600 - Bumblebee": 186.8,
-    "AMD Ryzen 7 9800X3D": 441.61,
-    "Carte mère ATX B850 WiFi": 212.75,
-    "RTX 5070 Ti 16 Go (Noire)": 1570.9,
+    "AMD Ryzen 7 9800X3D": 460.9,
+    "Carte mère ATX B850 WiFi": 196.35,
+    "RTX 5070 Ti 16 Go (Noire)": 1544.99,
     "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 702.89,
     "NZXT Kraken Elite 360 (Noir, non-RGB)": 249.99,
-    "SSD NVMe M.2 2 To (optionnel)": 440.9,
+    "SSD NVMe M.2 2 To (optionnel)": 450.9,
     "Alimentation 850W ATX 3.1": 142.49
-  }
+  },
+  "seen_deal_urls": [
+    "https://www.dealabs.com/bons-plans/carte-mere-asus-tuf-gaming-b850-plus-wifi-3496782?utm_source=rss&utm_medium=rss&utm_campaign=group-informatique&utm_content=carte-mere-asus-tuf-gaming-b850-plus-wifi-3496782"
+  ]
 }

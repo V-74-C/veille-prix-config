@@ -4,6 +4,7 @@
   "dashboard_url": null,
   "pricing_rules": {
     "auto_update_targets": false,
+    "allow_supplier_for_buy": false,
     "window_days": 30,
     "target_discount_pct": 8,
     "min_days_for_rolling_avg": 7,
@@ -86,7 +87,8 @@
     "https://www.dealabs.com/rss/groupe/ram",
     "https://www.dealabs.com/rss/groupe/boitiers-pc",
     "https://www.dealabs.com/rss/groupe/ssd",
-    "https://www.dealabs.com/rss/groupe/watercooling"
+    "https://www.dealabs.com/rss/groupe/watercooling",
+    "https://www.dealabs.com/rss/groupe/alimentation-pc"
   ],
   "mydealz_rss_feeds": [
     "https://www.mydealz.de/rss/gruppe/hardware",
@@ -115,7 +117,7 @@
       "buy_group": "passif",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 191,
+      "market_avg_30d_eur": 187,
       "historical_low_eur": 186.8,
       "target_price_eur": 165,
       "max_price_eur": null,
@@ -173,7 +175,7 @@
       "buy_group": "noyau_14j",
       "alternatives": [],
       "optional": false,
-      "market_avg_30d_eur": 451,
+      "market_avg_30d_eur": 463,
       "historical_low_eur": 408.9,
       "target_price_eur": 395,
       "max_price_eur": null,
@@ -213,8 +215,8 @@
         "ASUS TUF Gaming B850-Plus WiFi"
       ],
       "optional": false,
-      "market_avg_30d_eur": 213,
-      "historical_low_eur": 212.75,
+      "market_avg_30d_eur": 218,
+      "historical_low_eur": 196.35,
       "target_price_eur": 185,
       "max_price_eur": null,
       "notes": "Format ATX AM5 uniquement, neuf, vendeur fiable UE. Relever la moins chère parmi les 2 références et exclure les formats micro-ATX (B850M).",
@@ -270,8 +272,8 @@
         "Gainward GeForce RTX 5070 Ti 16 Go Phoenix-S GS"
       ],
       "optional": false,
-      "market_avg_30d_eur": 1571,
-      "historical_low_eur": 1570.9,
+      "market_avg_30d_eur": 1551,
+      "historical_low_eur": 1544.99,
       "target_price_eur": 1460,
       "max_price_eur": null,
       "notes": "Coloris noir uniquement (versions OC ou non-OC acceptées). Relever la moins chère parmi les références suivies.",
@@ -519,7 +521,7 @@
         "Samsung 990 Pro 2 To"
       ],
       "optional": true,
-      "market_avg_30d_eur": 465,
+      "market_avg_30d_eur": 483,
       "historical_low_eur": 440.9,
       "target_price_eur": 350,
       "max_price_eur": null,

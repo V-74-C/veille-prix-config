@@ -750,12 +750,55 @@ class TestVeillePipeline(unittest.TestCase):
         assert.strictEqual(findAsinForComponent(compRam, "G.Skill Trident Z5 Neo"), "B0BFCV7JZ8");
         assert.strictEqual(findAsinForComponent({ tracked_skus: [{ label: "Only", keepa_asin: "B000000001" }] }, "Unknown"), "B000000001");
 
-        // evalStatus aligned with Python (watch margin + J-1 drop + 7d pullback)
-        const rules = { watch_margin_pct: 7, watch_drop_7d_pct: 3 };
+        // evalStatus aligned with Python (watch margin + J-1 drop + 7d pullback + supplier + ODR)
+        const rules = { watch_margin_pct: 7, watch_drop_7d_pct: 3, allow_supplier_for_buy: false };
         assert.strictEqual(evalStatus(650, compRam, rules).label, "ACHETER");
+        assert.strictEqual(evalStatus(650, compRam, rules, null, null, "supplier").label, "SURVEILLER");
+        assert.strictEqual(evalStatus(650, compRam, { ...rules, allow_supplier_for_buy: true }, null, null, "supplier").label, "ACHETER");
         assert.strictEqual(evalStatus(700, compRam, rules).label, "SURVEILLER");
         assert.strictEqual(evalStatus(800, compRam, rules, 850, 850).label, "SURVEILLER");
         assert.strictEqual(evalStatus(800, compRam, rules, 800, 805).label, "ATTENDRE");
+        assert.strictEqual(evalStatus(720, compRam, rules, 720, 720, "immediate", { amount_eur: 60 }).label, "SURVEILLER");
+
+        // buildMerchantCartMap prefers merchant_offers and unlocks non-#1 merchants
+        const simCfg = {
+          components: [
+            { name: "CPU", status: "watching", optional: false, buy_group: "noyau_14j", target_price_eur: 400 },
+            { name: "RAM", status: "watching", optional: false, buy_group: "noyau_14j", target_price_eur: 650 },
+            { name: "GPU", status: "watching", optional: false, buy_group: "gpu", target_price_eur: 1460 }
+          ]
+        };
+        const simVars = {
+          components: {
+            CPU: { variants: [{ in_stock: true, merchant: "Galaxus.fr", price_eur: 440, shipping_eur: 0, best_total_eur: 440 }] },
+            RAM: { variants: [{ in_stock: true, merchant: "Compumsa.eu", price_eur: 650, shipping_eur: 6.45, best_total_eur: 656.45 }] }
+          },
+          merchant_offers: {
+            TopAchat: {
+              CPU: { price_eur: 460, shipping_eur: 6.95, total_eur: 466.95, stock_tier: "immediate", optional: false },
+              RAM: { price_eur: 700, shipping_eur: 6.95, total_eur: 706.95, stock_tier: "immediate", optional: false },
+              GPU: { price_eur: 1900, shipping_eur: 6.95, total_eur: 1906.95, stock_tier: "immediate", optional: false }
+            }
+          }
+        };
+        const cartMap = buildMerchantCartMap(simCfg, simVars);
+        assert.deepStrictEqual(cartMap.merchants, ["TopAchat"]);
+        const simRes = computeSimulatedCart(
+          { CPU: cartMap.byMerchant.TopAchat.CPU, RAM: cartMap.byMerchant.TopAchat.RAM },
+          cartMap.bestByComp,
+          simCfg.components,
+          10,
+          "pct",
+          100
+        );
+        assert.strictEqual(simRes.prodSum, 1160);
+        assert.strictEqual(simRes.discEur, 100);
+        assert.strictEqual(simRes.capped, true);
+        assert.strictEqual(simRes.netTotal, 1066.95);
+        assert.strictEqual(simRes.indSum, 1096.45);
+        assert.strictEqual(simRes.deltaInd, -29.5);
+        const bestSub = findBestCartSubset(cartMap.byMerchant.TopAchat, cartMap.bestByComp, simCfg.components, 10, "pct", 100);
+        assert.strictEqual(bestSub.itemCount, 2);
 
         // parseCsv handles quoted commas
         const parsed = parseCsv('date,component,price_eur,shipping_eur,total_eur\\n2026-12-31,"NZXT (Noir, non-RGB)",240.00,0.00,240.00');
@@ -918,6 +961,350 @@ class TestVeillePipeline(unittest.TestCase):
             cfg, "morning", "2026-12-31", items, [], 630.0, 7, meta
         )
         self.assertIn(">= MIN<", html_mature)
+
+    def test_domain_circuit_breaker_and_structured_parser_health(self) -> None:
+        now = datetime(2027, 1, 1, 10, 0, tzinfo=PARIS_TZ)
+        ctrl = fetch_prices.DomainFetchController(max_per_host=2, breaker_threshold=2)
+        comp = {"name": "GPU", "market_avg_30d_eur": 1500}
+        sku = {"label": "SKU1", "ean": "4711377301589"}
+
+        calls: list[str] = []
+
+        def _fake_curl(url, timeout=15):
+            calls.append(url)
+            if "host-a.example" in url:
+                return (0, "", "curl: (28) timeout")
+            return (200, "<html>broken</html>", None)
+
+        with mock.patch.object(fetch_prices, "curl_get", side_effect=_fake_curl):
+            r1 = fetch_prices.fetch_one_target(
+                {"component": comp, "sku": sku, "kind": "compumsa", "url": "https://host-a.example/item/1"},
+                sample_policy(), now, controller=ctrl,
+            )
+            r2 = fetch_prices.fetch_one_target(
+                {"component": comp, "sku": sku, "kind": "compumsa", "url": "https://host-a.example/item/2"},
+                sample_policy(), now, controller=ctrl,
+            )
+            r3 = fetch_prices.fetch_one_target(
+                {"component": comp, "sku": sku, "kind": "compumsa", "url": "https://host-a.example/item/3"},
+                sample_policy(), now, controller=ctrl,
+            )
+            r4 = fetch_prices.fetch_one_target(
+                {"component": comp, "sku": sku, "kind": "compumsa", "url": "https://host-b.example/item/1"},
+                sample_policy(), now, controller=ctrl,
+            )
+
+        self.assertFalse(r1.get("circuit_broken", False))
+        self.assertFalse(r2.get("circuit_broken", False))
+        self.assertTrue(r3.get("circuit_broken", False))
+        self.assertEqual(r3["error_kind"], "network")
+        self.assertEqual(r4["error_kind"], "selector")
+        # 3rd call to host-a must NOT have invoked curl_get!
+        self.assertEqual(len([u for u in calls if "host-a.example" in u]), 2)
+
+        ph = fetch_prices.build_parser_health([r1, r2, r3, r4])
+        self.assertEqual(ph["error_count"], 4)
+        self.assertEqual(ph["network_error_count"], 3)
+        self.assertEqual(ph["selector_error_count"], 1)
+        self.assertEqual(ph["circuit_broken_count"], 1)
+        self.assertEqual(ph["network_domains"][0]["domain"], "host-a.example")
+        self.assertEqual(ph["network_domains"][0]["count"], 3)
+
+        # Network-only parser_health banner must NOT ask to check HTML selectors
+        ph_net_only = fetch_prices.build_parser_health([r1, r2, r3])
+        cfg = make_test_cfg()
+        rendered = update_and_render.render_html(
+            cfg, "morning", "2027-01-01", [], [], None, 1, {"parser_health": ph_net_only}
+        )
+        self.assertIn("Domaine temporairement injoignable", rendered)
+        self.assertIn("host-a.example", rendered)
+        self.assertNotIn("vérifier les sélecteurs HTML", rendered)
+
+    def test_unknown_shipping_display(self) -> None:
+        now = datetime(2027, 1, 1, 10, 0, tzinfo=PARIS_TZ)
+        html_unk_ship = """
+        <div>Prix mis à jour le <strong>01/01/2027 à 09h</strong></div>
+        <!-- PRICE TABLE -->
+        <table>
+          <tr><th>Marchand</th><th>Nom</th><th>Stock</th><th>Livraison</th><th>Prix</th><th>Lien</th></tr>
+          <tr>
+            <td><img alt="BoutiqueInconnue"><span>★ 4,2</span></td>
+            <td><div class="offer-name">Boîtier Test</div></td>
+            <td><span class="stock-dot sd-green">En stock</span></td>
+            <td>non communiquée</td>
+            <td><div class="price-main">190,00 €</div><div class="price-ship">hors livraison</div></td>
+            <td><a href="https://boutique.example/p">Go</a></td>
+          </tr>
+        </table>
+        """
+        comp = {"name": "Boîtier Test", "market_avg_30d_eur": 200}
+        res = fetch_prices.parse_comparateur_gamer(
+            "https://www.comparateur-gamer.fr/prix/test", html_unk_ship, {"label": "V1"}, comp, sample_policy(), now
+        )
+        off = res["reliable_offers"][0]
+        self.assertEqual(off["shipping_source"], "unknown")
+        self.assertTrue(off["shipping_unknown"])
+
+        cfg = make_test_cfg()
+        row_html = update_and_render.build_row_html(
+            {
+                "comp": cfg["components"][0],
+                "row": {
+                    "variant": "V1",
+                    "merchant": "BoutiqueInconnue",
+                    "total_eur": "190.00",
+                    "shipping_eur": "0.00",
+                    "url": "https://boutique.example/p",
+                },
+                "status": "ATTENDRE",
+                "status_reason": "+15 % vs cible",
+                "critical_stock": False,
+                "shipping_unknown": True,
+            },
+            False,
+        )
+        self.assertIn("Port non précisé", row_html)
+        self.assertNotIn("Port offert", row_html)
+
+    def test_dealabs_under_target_fallback_and_flash_antispam(self) -> None:
+        now = datetime(2027, 1, 1, 10, 0, tzinfo=PARIS_TZ)
+        mobo_comp = {
+            "name": "Carte mère ATX B850 WiFi",
+            "category": "Carte mère",
+            "status": "watching",
+            "market_avg_30d_eur": 213,
+            "historical_low_eur": 196.35,
+            "target_price_eur": 185,
+            "dealabs_keywords": ["b850-plus", "b850 plus"],
+            "exclude_keywords": ["b850m"],
+        }
+        rss_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <rss version="2.0" xmlns:pepper="http://www.pepper.com/rss/">
+          <channel>
+            <item>
+              <title>ASUS TUF B850-Plus WiFi à 170,57 €</title>
+              <link>https://www.dealabs.com/bons-plans/b850-1</link>
+              <pubDate>Fri, 01 Jan 2027 08:00:00 +0100</pubDate>
+              <pepper:merchant name="Amazon" price="" />
+            </item>
+            <item>
+              <title>ASUS TUF B850-Plus WiFi à 10,00 €</title>
+              <link>https://www.dealabs.com/bons-plans/b850-aberrant</link>
+              <pubDate>Fri, 01 Jan 2027 08:30:00 +0100</pubDate>
+              <pepper:merchant name="Amazon" price="10,00€" />
+            </item>
+            <item>
+              <title>ASUS TUF B850-Plus WiFi à 180,00 €</title>
+              <link>https://www.mydealz.de/deals/b850-de-1</link>
+              <pubDate>Fri, 01 Jan 2027 09:00:00 +0100</pubDate>
+              <pepper:merchant name="Amazon.de" price="180€" />
+            </item>
+          </channel>
+        </rss>"""
+        policy = sample_policy()
+        policy["default_shipping_eur"]["Amazon.de"] = 6.99
+        with mock.patch.object(fetch_prices, "curl_get", return_value=(200, rss_xml, None)):
+            out_fr = fetch_prices.fetch_dealabs_rss(
+                ["https://www.dealabs.com/rss/groupe/cartes-meres"], [mobo_comp], policy, 12, now
+            )
+        by_url = {m["url"]: m for m in out_fr["matches"]}
+        self.assertEqual(by_url["https://www.dealabs.com/bons-plans/b850-1"]["price_eur"], 170.57)
+        self.assertEqual(by_url["https://www.dealabs.com/bons-plans/b850-1"]["estimated_total_eur"], 170.57)
+        self.assertTrue(by_url["https://www.dealabs.com/bons-plans/b850-1"]["under_target"])
+        # Aberrant price (<35% avg) must NOT be flagged under_target
+        self.assertFalse(by_url["https://www.dealabs.com/bons-plans/b850-aberrant"]["under_target"])
+        # Amazon.de 180 + 6.99 shipping = 186.99 > 185 target
+        self.assertEqual(by_url["https://www.mydealz.de/deals/b850-de-1"]["estimated_total_eur"], 186.99)
+        self.assertFalse(by_url["https://www.mydealz.de/deals/b850-de-1"]["under_target"])
+
+        # End-to-end flash anti-spam via update_and_render.py + seen_deal_urls
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            cfg_path = tdir / "components.json"
+            csv_path = tdir / "price_history.csv"
+            html_path = tdir / "rapport.html"
+            dash_path = tdir / "index.html"
+            state_path = tdir / "last_run_state.json"
+            var_path = tdir / "variants_latest.json"
+            log_path = tdir / "runs_log.jsonl"
+
+            cfg = make_test_cfg()
+            cfg["components"].append(mobo_comp)
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            csv_path.write_text(
+                "date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n"
+                "2027-01-01,Boîtier Test,V1,190.10,9.90,200.00,Alternate.fr,https://www.alternate.fr/p/1,true\n"
+                "2027-01-01,CPU Test,Boxed,440.00,0.00,440.00,Galaxus.fr,https://www.galaxus.fr/p/1,true\n"
+                "2027-01-01,Carte mère ATX B850 WiFi,ASUS TUF,196.35,0.00,196.35,Amazon.fr,https://www.amazon.fr/p/1,true\n",
+                encoding="utf-8",
+            )
+            dash_path.write_text(
+                '<!-- VEILLE_EMBED_START --><script id="veille-embed-data">window.__VEILLE_EMBED__ = null;</script><!-- VEILLE_EMBED_END -->',
+                encoding="utf-8",
+            )
+            state_path.write_text(
+                json.dumps({"date": "2027-01-01", "critical_stock_components": [], "reliable_in_stock_counts": {}, "stock_units": {}, "best_prices_eur": {}}),
+                encoding="utf-8",
+            )
+            snap_path = tdir / "snap.json"
+            snap_path.write_text(
+                json.dumps(
+                    {
+                        "fetched_at_iso": "2027-01-01T18:30:00+01:00",
+                        "components": {},
+                        "dealabs": {"matches": [by_url["https://www.dealabs.com/bons-plans/b850-1"]]},
+                    }
+                ),
+                encoding="utf-8",
+            )
+            # 1st flash triggers alert and saves seen_deal_urls
+            res1 = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out1 = json.loads(res1.stdout)
+            self.assertTrue(out1["alerte_soir"])
+            self.assertIn("Deal communauté sous cible", html_path.read_text(encoding="utf-8"))
+            self.assertIn("https://www.dealabs.com/bons-plans/b850-1", json.loads(state_path.read_text(encoding="utf-8"))["seen_deal_urls"])
+
+            # 2nd flash with same deal stays silent with zero churn
+            res2 = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out2 = json.loads(res2.stdout)
+            self.assertFalse(out2["alerte_soir"])
+            self.assertEqual(out2["files_modified"], [])
+
+    def test_supplier_gating_odr_promotion_and_force_replace_today(self) -> None:
+        # common.evaluate_status checks
+        comp = {"target_price_eur": 400, "market_avg_30d_eur": 450}
+        rules = {"auto_update_targets": False, "allow_supplier_for_buy": False, "watch_margin_pct": 7, "watch_drop_7d_pct": 3}
+        st_sup, r_sup = common.evaluate_status(390.0, comp, rules, 420.0, 420.0, True, corroborated=True, stock_tier="supplier")
+        self.assertEqual(st_sup, "SURVEILLER")
+        self.assertIn("fournisseur", r_sup)
+        st_odr, r_odr = common.evaluate_status(440.0, comp, rules, 440.0, 440.0, False, corroborated=True, active_odr={"amount_eur": 50})
+        self.assertEqual(st_odr, "SURVEILLER")
+        self.assertIn("net ODR", r_odr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            cfg_path = tdir / "components.json"
+            csv_path = tdir / "price_history.csv"
+            html_path = tdir / "rapport.html"
+            dash_path = tdir / "index.html"
+            state_path = tdir / "last_run_state.json"
+            var_path = tdir / "variants_latest.json"
+            log_path = tdir / "runs_log.jsonl"
+
+            cfg = make_test_cfg()
+            cfg["pricing_rules"]["allow_supplier_for_buy"] = False
+            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            csv_path.write_text(
+                "date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n"
+                "2027-01-01,Boîtier Test,V1,190.10,9.90,200.00,Alternate.fr,https://www.alternate.fr/p/1,true\n"
+                "2027-01-01,CPU Test,Boxed,390.00,0.00,390.00,Compumsa.eu,https://www.compumsa.eu/item/1,true\n",
+                encoding="utf-8",
+            )
+            dash_path.write_text(
+                '<!-- VEILLE_EMBED_START --><script id="veille-embed-data">window.__VEILLE_EMBED__ = null;</script><!-- VEILLE_EMBED_END -->',
+                encoding="utf-8",
+            )
+            snap_sup = tdir / "snap_sup.json"
+            snap_sup.write_text(
+                json.dumps(
+                    {
+                        "fetched_at_iso": "2027-01-01T09:15:00+01:00",
+                        "components": {
+                            "Boîtier Test": {
+                                "best_offer": {"price_eur": 190.10, "shipping_eur": 9.90, "total_eur": 200.00, "merchant": "Alternate.fr", "sku_label": "V1", "url": "https://www.alternate.fr/p/1", "corroborated": True},
+                                "reliable_in_stock_count": 3,
+                            },
+                            "CPU Test": {
+                                "best_offer": {"price_eur": 383.55, "shipping_eur": 6.45, "total_eur": 390.00, "merchant": "Compumsa.eu", "sku_label": "Boxed", "url": "https://www.compumsa.eu/item/1", "stock_tier": "supplier", "stock_text": "Fourn. 3 à 6 jours", "corroborated": True},
+                                "best_immediate_offer": {"total_eur": 410.00, "merchant": "Alternate.fr"},
+                                "reliable_in_stock_count": 5,
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            meta_sup = tdir / "meta_sup.json"
+            meta_sup.write_text(json.dumps({"short_notes": {"CPU Test": "Note personnalisée sans délai."}}), encoding="utf-8")
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "morning", "--date", "2027-01-01",
+                    "--snapshot", str(snap_sup), "--meta", str(meta_sup), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out = json.loads(res.stdout)
+            # Supplier offer <= target must be SURVEILLER (NOT ACHETER) and must NOT lower historical_low_eur
+            self.assertEqual(out["buy_count"], 0)
+            self.assertEqual(json.loads(cfg_path.read_text(encoding="utf-8"))["components"][1]["historical_low_eur"], 440.0)
+            # Even with custom short_note, Stock immédiat line is preserved
+            self.assertIn("Stock immédiat : Alternate.fr 410,00 €", html_path.read_text(encoding="utf-8"))
+
+            # --force-replace-today replaces even with higher price
+            snap_hi = tdir / "snap_hi.json"
+            snap_hi.write_text(
+                json.dumps(
+                    {
+                        "fetched_at_iso": "2027-01-01T11:00:00+01:00",
+                        "components": {
+                            "Boîtier Test": {
+                                "best_offer": {"price_eur": 195.10, "shipping_eur": 9.90, "total_eur": 205.00, "merchant": "Alternate.fr", "sku_label": "V1", "url": "https://www.alternate.fr/p/1", "corroborated": True},
+                                "reliable_in_stock_count": 3,
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res_f = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "morning", "--date", "2027-01-01",
+                    "--snapshot", str(snap_hi), "--force-replace-today", "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out_f = json.loads(res_f.stdout)
+            self.assertTrue(out_f["csv_modified"])
+            self.assertIn("205.00", csv_path.read_text(encoding="utf-8"))
+
+            # Validate negative checks for new schemas
+            cfg_bad = make_test_cfg()
+            cfg_bad["pricing_rules"]["allow_supplier_for_buy"] = "yes"
+            cfg_path.write_text(json.dumps(cfg_bad), encoding="utf-8")
+            state_path.write_text(json.dumps({"date": "2027-01-01", "seen_deal_urls": "not-a-list"}), encoding="utf-8")
+            var_path.write_text(json.dumps({"date": "2027-01-01", "components": {}, "merchant_offers": {"Shop": {"Unknown": {"price_eur": -1, "total_eur": 0}}}}), encoding="utf-8")
+            errs: list[str] = []
+            loaded = validate.validate_config(cfg_path, errs)
+            assert loaded is not None
+            validate.validate_auxiliary_files(tdir, loaded, csv_path, errs)
+            joined = "\n".join(errs)
+            self.assertIn("allow_supplier_for_buy", joined)
+            self.assertIn("seen_deal_urls", joined)
+            self.assertIn("merchant_offers", joined)
 
 
 if __name__ == "__main__":

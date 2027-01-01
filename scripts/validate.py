@@ -45,6 +45,10 @@ def validate_config(cfg_path: Path, errors: list[str]) -> dict | None:
         if key not in cfg:
             fail(errors, f"Missing top-level key in {cfg_path}: {key}")
 
+    pr = cfg.get("pricing_rules")
+    if isinstance(pr, dict) and "allow_supplier_for_buy" in pr and not isinstance(pr["allow_supplier_for_buy"], bool):
+        fail(errors, "pricing_rules.allow_supplier_for_buy must be a boolean")
+
     names: set[str] = set()
     for i, comp in enumerate(cfg.get("components", [])):
         name = comp.get("name")
@@ -309,6 +313,10 @@ def validate_auxiliary_files(base_dir: Path, cfg: dict, csv_path: Path, errors: 
                 for key in ("reliable_in_stock_counts", "stock_units", "best_prices_eur"):
                     if key in st and not isinstance(st[key], dict):
                         fail(errors, f"{st_path} '{key}' must be an object")
+                if "seen_deal_urls" in st:
+                    sdu = st["seen_deal_urls"]
+                    if not isinstance(sdu, list) or not all(isinstance(u, str) for u in sdu):
+                        fail(errors, f"{st_path} 'seen_deal_urls' must be a list of strings")
         except json.JSONDecodeError as exc:
             fail(errors, f"Invalid JSON in {st_path}: {exc}")
 
@@ -329,6 +337,25 @@ def validate_auxiliary_files(base_dir: Path, cfg: dict, csv_path: Path, errors: 
                             bt = v.get("best_total_eur")
                             if not isinstance(bt, (int, float)) or bt <= 0:
                                 fail(errors, f"{var_path} invalid best_total_eur for '{comp_name}' / '{v.get('sku_label')}'")
+                if "merchant_offers" in vd:
+                    mo = vd["merchant_offers"]
+                    if not isinstance(mo, dict):
+                        fail(errors, f"{var_path} 'merchant_offers' must be an object")
+                    else:
+                        for merch, m_comps in mo.items():
+                            if not isinstance(m_comps, dict):
+                                fail(errors, f"{var_path} merchant_offers['{merch}'] must be an object")
+                                continue
+                            for c_name, offer_obj in m_comps.items():
+                                if c_name not in valid_names:
+                                    fail(errors, f"{var_path} merchant_offers['{merch}'] unknown component '{c_name}'")
+                                if not isinstance(offer_obj, dict):
+                                    fail(errors, f"{var_path} merchant_offers['{merch}']['{c_name}'] must be an object")
+                                    continue
+                                for pf in ("price_eur", "total_eur"):
+                                    pv = offer_obj.get(pf)
+                                    if not isinstance(pv, (int, float)) or isinstance(pv, bool) or pv <= 0:
+                                        fail(errors, f"{var_path} merchant_offers['{merch}']['{c_name}'] invalid {pf}={pv}")
         except json.JSONDecodeError as exc:
             fail(errors, f"Invalid JSON in {var_path}: {exc}")
 

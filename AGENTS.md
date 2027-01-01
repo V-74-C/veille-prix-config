@@ -16,26 +16,29 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Les con
    - En `midday`/`evening`, les relevés `comparateur-gamer.fr` antérieurs à `10h00` le jour même sont automatiquement marqués `stale_morning_cg` et écartés des offres fraîches (sans déclencher de faux `STOCK CRITIQUE`).
    - Option de simulation de gros code promo palier panier (pourcentage, plafonné ou remise fixe EUR) :
      `--promo-rule "TopAchat:0:5,500:6,1000:7%:max100"` ou `--promo-rule "TopAchat:500:-40EUR"`.
+   - Plafond de concurrence par domaine (`--max-per-host 2`) et **circuit-breaker** (2 timeouts `HTTP 0` consécutifs court-circuitent les autres fiches du domaine sans polluer ni ralentir la collecte).
 3. **Complément intelligent (Niveau 2 / EU / anomalies)** :
-   - Vérifier les écarts majeurs, les deals Dealabs FR / MyDealz DE pertinents (y compris `[ODR/BUNDLE]`) et `idealo.fr` via `google:browse` uniquement si la mention `Données datant du JJ/MM/AAAA HH:MM` respecte la fraîcheur.
-   - Contrôler `parser_health` dans le JSON de collecte (`error_count >= 2` affiche automatiquement un bandeau d'alerte discret dans `rapport.html`). Les tables vides/absentes et timestamps manquants sur `comparateur-gamer.fr` remontent désormais comme erreurs explicites.
+   - Vérifier les écarts majeurs, les deals Dealabs FR (incl. `alimentation-pc`) / MyDealz DE pertinents (y compris `[SOUS CIBLE !]` et `[ODR/BUNDLE]`) et `idealo.fr` via `google:browse` uniquement si la mention `Données datant du JJ/MM/AAAA HH:MM` respecte la fraîcheur.
+   - Contrôler `parser_health` dans le JSON de collecte : les **incidents réseau par domaine** (`network_domains`) sont séparés des **erreurs de sélecteurs HTML / HTTP** (`selector_errors` / `http_error_count`) pour éviter les fausses alertes dans `rapport.html`. Les tables vides/absentes et timestamps manquants sur `comparateur-gamer.fr` remontent comme erreurs explicites.
    - Enrichir si besoin `--meta /tmp/veille_meta.json` (`override_best` **directement pris en charge**, `stock_units`, `stock_tiers`, `stock_texts`, `short_notes`, `summary_bullets`, `bundle_offer`, `sources_footer`, `promo_footer`, `excluded_footer`, `parser_health`).
 4. **Mise à jour CSV/JSON/état/variantes/journal + rendu HTML + embed hors-ligne** :
    ```bash
    python3 scripts/update_and_render.py --config components.json --csv price_history.csv --out rapport.html --mode morning|midday|evening --snapshot /tmp/veille_live.json --meta /tmp/veille_meta.json
    ```
-   - Met à jour [`last_run_state.json`](last_run_state.json) (préserve `stock_units` et `reliable_in_stock_counts` en intra-journée, réinitialise les unités d'un jour à l'autre), [`variants_latest.json`](variants_latest.json) (variantes en stock + en rupture), [`runs_log.jsonl`](runs_log.jsonl) (historique compact des exécutions) et l'embed hors-ligne de [`index.html`](index.html).
+   - Ajouter `--force-replace-today` lors d'un rectificatif le même jour pour remplacer une ligne CSV même si le nouveau prix corroboré est plus élevé.
+   - Met à jour [`last_run_state.json`](last_run_state.json) (préserve `stock_units` et `reliable_in_stock_counts` en intra-journée, réinitialise les unités d'un jour à l'autre, déduplique les deals communautaires via `seen_deal_urls`), [`variants_latest.json`](variants_latest.json) (variantes en stock + en rupture + matrice `merchant_offers`), [`runs_log.jsonl`](runs_log.jsonl) (historique compact des exécutions + `unreachable_domains`) et l'embed hors-ligne de [`index.html`](index.html).
    - Évite tout commit inutile lors des flashs midi/soir calmes (`alerte_soir: false` → `files_modified: []`).
-   - Détecte automatiquement un changement de référence (`⇄ autre réf.` vs J-1), affiche une ligne `Total obligatoires`, un bloc unifié `Optimisations & bons plans` sous les tableaux (paniers groupés, codes promo sitewide / sélection TopAchat agrégée sans coupure de mot, deals FR/DE), le preheader Gmail, les tendances 7j, le repère `NOUVEAU MIN` / `= MIN` (actif dès `min_days_for_rolling_avg`) et expose une notification push opt-in (ntfy et/ou webhook compatible Discord **et** Slack) via `VEILLE_NTFY_URL` / `VEILLE_WEBHOOK_URL` uniquement sur nouvelles alertes (`--no-push` pour désactiver).
+   - Détecte automatiquement un changement de référence (`⇄ autre réf.` vs J-1), affiche `Port non précisé` si le port est inconnu, une ligne `Total obligatoires`, un bandeau `Deal communauté sous cible — à vérifier` (sans altérer le CSV tant que non corroboré), un bloc unifié `Optimisations & bons plans` sous les tableaux (paniers groupés, codes promo sitewide / sélection TopAchat agrégée sans coupure de mot, deals FR/DE), le preheader Gmail, les tendances 7j, le repère `NOUVEAU MIN` / `= MIN` (actif dès `min_days_for_rolling_avg`) et expose une notification push opt-in (ntfy et/ou webhook compatible Discord **et** Slack) via `VEILLE_NTFY_URL` / `VEILLE_WEBHOOK_URL` uniquement sur nouvelles alertes (`--no-push` pour désactiver).
 5. **Validation bloquante avant commit / Gmail** :
    ```bash
    python3 scripts/validate.py --config components.json --csv price_history.csv --html rapport.html --check-targets-ref HEAD
    ```
-   (Valide aussi les dates calendaires, URLs `http(s)`, prix `> 0`, ordre chronologique CSV, fraîcheur/absence de fuites dans `rapport.html`, schémas JSON/`runs_log.jsonl` et synchronisation stricte de `window.__VEILLE_EMBED__` dans `index.html`.)
-6. **Commit & push explicites** sur `main` uniquement si `files_modified` est non vide et `git diff --cached --quiet` échoue (pas de commit vide) :
+   (Valide aussi les dates calendaires, URLs `http(s)`, prix `> 0`, ordre chronologique CSV, fraîcheur/absence de fuites dans `rapport.html`, schémas JSON/`runs_log.jsonl` incluant `allow_supplier_for_buy`, `seen_deal_urls` et `merchant_offers`, et synchronisation stricte de `window.__VEILLE_EMBED__` dans `index.html`.)
+6. **Commit & push explicites** sur `main` uniquement si `files_modified` est non vide (staging sécurisé pour ne jamais échouer si `runs_log.jsonl` est absent) :
    ```bash
-   git add price_history.csv components.json rapport.html index.html last_run_state.json variants_latest.json runs_log.jsonl
+   for f in price_history.csv components.json rapport.html index.html last_run_state.json variants_latest.json runs_log.jsonl; do [ -f "$f" ] && git add "$f"; done
    ```
+   Vérifier `! git diff --cached --quiet` avant `git commit`, puis **exécuter et vérifier** que `git push origin main` retourne `0` (ne jamais ignorer un échec de push).
 7. Envoi Gmail :
    - **Matin (09h15)** : toujours envoyer `rapport.html` en corps HTML.
    - **Flash Midi Soldes (13h15, 6–13 janv.) & Flash Soir (18h30)** : envoyer `rapport.html` uniquement si la sortie JSON indique `"alerte_soir": true`.
@@ -43,13 +46,13 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Les con
 ## 2. Hiérarchie stricte des sources & règle matin vs flashs
 
 1. **Niveau 1 — Prioritaire (temps réel via `curl -sSL -A "Mozilla/5.0" --connect-timeout 6`)**
-   - `comparateur-gamer.fr` : rafraîchi quotidiennement à **09h** et parfois **en journée (ex. 13h)**. Toujours vérifier `Prix mis à jour le JJ/MM/AAAA à HHh` (si absent : `corroborated: false` et erreur `parser_health`).
+   - `comparateur-gamer.fr` : rafraîchi quotidiennement à **09h** et parfois **en journée (ex. 13h)**. Toujours vérifier `Prix mis à jour le JJ/MM/AAAA à HHh` (si absent : `corroborated: false` et erreur `parser_health`). Un marchand absent de `default_shipping_eur` sans port explicite est marqué `shipping_unknown: true` (`Port non précisé`).
    - Pages produit directes `HTTP 200 OK` :
      - `alternate.fr` (JSON-LD `@graph`/`AggregateOffer`, contrôle `sku` + `ean`/`alt_eans` + `priceCurrency: EUR`, port FR `9,90 €` ; `alternate_retired: true` géré silencieusement en `200`, `404` et `410`).
      - `infomaxparis.com` (JSON-LD, port FR `11,90 €`, `curl -sSL -A "Mozilla/5.0"` obligatoire — `urllib` Python reçoit `403`).
      - `compumsa.eu` (`html.parser` ASP.NET, port FR `6,45 €`, contrôle `LabelCodeEAN`, `stock_tier`: `"immediate"` / `text-success` vs `"supplier"` / `text-warning` vs `"out_of_stock"` / `text-danger` / `"délai inconnu"`).
      - `topachat.com/bon-plan` (codes promo en majuscules filtrés des mots français courants).
-   - Flux RSS **Dealabs FR** (`dealabs_rss_feeds`) et **MyDealz DE** (`mydealz_rss_feeds`), avec tag région `[FR]`/`[DE]` et `[ODR/BUNDLE]`.
+   - Flux RSS **Dealabs FR** (`dealabs_rss_feeds`, incluant `alimentation-pc`) et **MyDealz DE** (`mydealz_rss_feeds`), avec tag région `[FR]`/`[DE]`, `[ODR/BUNDLE]`, fallback de prix dans le titre RSS, estimation port FR et détection `[SOUS CIBLE !]` (`under_target`).
    - Domaines autorisés pouvant renvoyer `HTTP 403` en `curl` (anti-bot — **ne jamais contourner**) : `cybertek.fr` (retiré des appels actifs `fetch_prices.py`, conservé comme lien de référence), `proshop.fr`, `caseking.de`, `corsair.com/fr/fr`, `amazon.*` direct.
 
 2. **Niveau 2 — Complément horodaté**
@@ -67,10 +70,11 @@ Ne jamais refaire manuellement les calculs ni le HTML de `rapport.html`. Les con
 
 - **Fraîcheur gagnante (incluant ruptures)** : `dedupe_freshness_wins` compare des objets `datetime` timezone-aware sur **toutes** les offres (fiables + hors-stock/retraits) : une rupture temps réel HTTP 200 annule immédiatement un relevé Comparateur-Gamer plus ancien. Les offres non datées ne peuvent jamais battre une offre horodatée.
 - **Anti-fausse alerte** : ne jamais déclencher `ACHETER` ni abaisser `historical_low_eur` sans corroboration temps réel (`corroborated: true`, `HTTP 200 OK` en stock ou comparateur `< 24 h`). Tout prix `≤ 0 €` ou `< 35 %` de `market_avg_30d_eur` est automatiquement écarté (`suspect_aberrant_price`).
-- **Stock immédiat vs fournisseur** : `fetch_prices.py` expose séparément `best_offer` et `best_immediate_offer`.
+- **Stock immédiat vs fournisseur (`allow_supplier_for_buy: false`)** : `fetch_prices.py` expose séparément `best_offer` et `best_immediate_offer`. Tant que `allow_supplier_for_buy` vaut `false`, une offre `supplier` (`Fourn. X à Y jours`) `≤ cible` reste en `SURVEILLER`, n'abaisse pas `historical_low_eur`, et `rapport.html` affiche toujours la ligne `Stock immédiat : …` si disponible (même avec une `short_note` personnalisée).
+- **Deals communautaires sous cible** : tout deal Dealabs FR / MyDealz DE estimé `≤ target_price_eur` (port par défaut inclus, contrôle anti-aberrant `< 35 %`) apparaît dans le bandeau `Deal communauté sous cible — à vérifier` et déclenche `alerte_soir: true` sur les flashs tant que son URL n'est pas enregistrée dans `last_run_state.json` (`seen_deal_urls`).
 - **Filtrage marchands & composants** : exclure occasion, reconditionné, hors stock, marketplaces/vendeurs tiers, et marchands `< 3,5/5` (`getgoods.com`, `Pearl.fr`, `AliExpress`, `Kaufland`, `JoyBuy`). Amazon (`.fr/.de/.es/.it`) est exempté du score Trustpilot brut. Les filtres `exclude_keywords` et `dealabs_require_all` s'appliquent par composant (ex. `anneau RGB` du Kraken `RL-KN36E-B2` toléré, ventilateurs RGB exclus).
 - **Alerte `STOCK CRITIQUE`** : déclenchée si `≤ 1` marchand fiable en stock **ou** `≤ 5` pièces restantes connues (`stock_units`). Les flashs midi/soir ne ré-alertent que si une pièce devient nouvellement critique ou si `stock_units` baisse strictement (via `last_run_state.json`).
-- **ODR actives (`active_odr`)** : renseigner les cashbacks constructeur valides dans `components.json` pour afficher le net après ODR (avec mention `≤ cible !` si atteint) sans altérer les prix bruts de `price_history.csv`.
+- **ODR actives (`active_odr`)** : renseigner les cashbacks constructeur valides dans `components.json` pour afficher le net après ODR (avec mention `≤ cible !` si atteint) et promouvoir automatiquement l'article de `ATTENDRE` à `SURVEILLER` (sans altérer les prix bruts de `price_history.csv`).
 - **Panier multi-pièces même marchand (meilleur sous-ensemble)** : `fetch_prices.py` évalue pour chaque marchand les préfixes `k ≥ 2` triés par surcoût relatif (un GPU surévalué ne masque plus un panier CPU+RAM gagnant) et génère automatiquement `auto_bundle_offer` si l'économie atteint `bundle_min_saving_pct` (`10 %` vs cibles cumulées).
 
 ## 4. Protection des prix cibles calibrés (`auto_update_targets: false`)
@@ -88,7 +92,7 @@ Lorsque `pricing_rules.auto_update_targets` vaut `false` dans `components.json` 
   python3 scripts/mark_purchased.py "Corsair RM850x" --status received --warranty-months 120 --odr-claimed
   ```
   (Distinction `order_date` vs `received_date` : recalcul automatique de la fenêtre légale de rétractation `30j` Amazon/Alternate / `14j` sinon lors de la réception ; préservation de `last_run_state.json` pour les pièces restantes ; re-rendu + validation.)
-- [`index.html`](index.html) est **100 % hors-ligne** (`./assets/chart.umd.min.js` local + `window.__VEILLE_EMBED__`), fonctionne par simple double-clic (`file://`) sans serveur ni dépôt public ni connexion Internet, avec sélecteur de période (`7j`/`30j`/`Tout`), ligne `Min hist.`, infobulle `Écart cible`, carry-forward des courbes, statut aligné sur Python, tri par priorité métier (`statusRank`), vue réelle des pièces achetées, ODR, badge `⇄ autre réf.`, bandeau `Noyau 14j`, comparatif des variantes (incluant ruptures grisées) et **simulateur de code promo panier**.
+- [`index.html`](index.html) est **100 % hors-ligne** (`./assets/chart.umd.min.js` local + `window.__VEILLE_EMBED__`), fonctionne par simple double-clic (`file://`) sans serveur ni dépôt public ni connexion Internet, avec sélecteur de période (`7j`/`30j`/`Tout`), ligne `Min hist.`, infobulle `Écart cible`, carry-forward des courbes, statut aligné sur Python (`stock_tier` + `active_odr`), tri par priorité métier (`statusRank`), vue réelle des pièces achetées, ODR, badge `⇄ autre réf.`, bandeau `Noyau 14j`, comparatif des variantes (incluant ruptures grisées) et **simulateur de panier & code promo** alimenté par `merchant_offers` (cases à cocher, raccourcis par lot, plafond `€`, indice de meilleur sous-ensemble).
 - Tests unitaires & CI (`.github/workflows/ci.yml` avec verrou cible actif + `py_compile` + `node --check` sur `assets/chart.umd.min.js` et `index.html`) et collecte manuelle `.github/workflows/live-check.yml` (`workflow_dispatch`).
 
 ## 6. Récapitulatif des références suivies (miroir de `components.json`)

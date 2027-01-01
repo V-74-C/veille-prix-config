@@ -18,12 +18,14 @@ import re
 import statistics
 import subprocess
 import sys
+import threading
 import time
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent
 if str(_SCRIPTS_DIR) not in sys.path:
@@ -162,6 +164,43 @@ def curl_get(url: str, timeout: int = 15, retries: int = 1) -> tuple[int, str, s
         return code, body, err
 
     return last_code, last_body, last_err
+
+
+class DomainFetchController:
+    """Thread-safe per-host concurrency cap and consecutive-timeout circuit-breaker."""
+
+    def __init__(self, max_per_host: int = 2, breaker_threshold: int = 2) -> None:
+        self._max_per_host = max(1, int(max_per_host))
+        self._breaker_threshold = max(1, int(breaker_threshold))
+        self._lock = threading.Lock()
+        self._semaphores: dict[str, threading.Semaphore] = {}
+        self._consecutive_net_errors: dict[str, int] = {}
+        self._tripped: dict[str, str] = {}
+
+    def semaphore(self, host: str) -> threading.Semaphore:
+        key = (host or "").lower()
+        with self._lock:
+            sem = self._semaphores.get(key)
+            if sem is None:
+                sem = threading.Semaphore(self._max_per_host)
+                self._semaphores[key] = sem
+            return sem
+
+    def is_tripped(self, host: str) -> str | None:
+        key = (host or "").lower()
+        with self._lock:
+            return self._tripped.get(key)
+
+    def record_result(self, host: str, http_code: int, err: str | None) -> None:
+        key = (host or "").lower()
+        with self._lock:
+            if http_code == 0 and err:
+                cnt = self._consecutive_net_errors.get(key, 0) + 1
+                self._consecutive_net_errors[key] = cnt
+                if cnt >= self._breaker_threshold and key not in self._tripped:
+                    self._tripped[key] = err
+            elif http_code > 0:
+                self._consecutive_net_errors[key] = 0
 
 
 def parse_cg_timestamp(page_html: str) -> tuple[str | None, str | None]:
@@ -406,6 +445,7 @@ def parse_comparateur_gamer(
             "shipping_eur": round(shipping_eur, 2),
             "total_eur": round(total_eur, 2),
             "shipping_source": shipping_source,
+            "shipping_unknown": shipping_source == "unknown",
             "url": url,
             "outbound_url": outbound_url,
         }
@@ -662,6 +702,7 @@ def parse_direct_jsonld(
         "shipping_eur": round(shipping_eur, 2),
         "total_eur": total_eur,
         "shipping_source": ship_src,
+        "shipping_unknown": False,
         "url": url,
         "outbound_url": url,
     }
@@ -869,6 +910,7 @@ def parse_compumsa(
         "shipping_eur": round(fallback, 2),
         "total_eur": total_eur,
         "shipping_source": "default_policy",
+        "shipping_unknown": False,
         "url": url,
         "outbound_url": url,
     }
@@ -1163,17 +1205,47 @@ def fetch_dealabs_rss(
             if any(sub in hay for sub in excluded_subs):
                 continue
 
-            matched_comps = [c["name"] for c in watching if match_dealabs_component(title, c)]
-            if matched_comps:
+            matched_comp_objs = [c for c in watching if match_dealabs_component(title, c)]
+            if matched_comp_objs:
+                matched_comps = [c["name"] for c in matched_comp_objs]
                 seen_links.add(link)
                 seen_titles.add(norm_title)
                 status_entry["matched"] += 1
+
+                norm_merch = normalize_merchant(merchant) if merchant else "inconnu"
+                price_eur = parse_euro(price_raw)
+                if price_eur is None:
+                    tm_price = re.search(r"(\d{2,4}(?:[.,]\d{1,2})?)\s*€|€\s*(\d{2,4}(?:[.,]\d{1,2})?)", title)
+                    if tm_price:
+                        price_eur = parse_euro(tm_price.group(1) or tm_price.group(2))
+                        if not price_raw and price_eur is not None:
+                            price_raw = f"{price_eur:.2f} €".replace(".", ",")
+
+                eff_merchant = norm_merch
+                if norm_merch.lower() == "amazon":
+                    eff_merchant = "Amazon.de" if region == "DE" else "Amazon.fr"
+                est_ship, _ = default_shipping_for(eff_merchant, policy)
+                estimated_total = round(price_eur + est_ship, 2) if price_eur is not None else None
+
+                under_target_comps: list[str] = []
+                if estimated_total is not None:
+                    for mc in matched_comp_objs:
+                        tgt = mc.get("target_price_eur")
+                        if tgt is None:
+                            continue
+                        if check_price_sanity(price_eur, estimated_total, mc) is None and estimated_total <= float(tgt):
+                            under_target_comps.append(mc["name"])
+
                 matches.append(
                     {
                         "title": title,
-                        "merchant": normalize_merchant(merchant) if merchant else "inconnu",
+                        "merchant": norm_merch,
                         "price_raw": price_raw,
-                        "price_eur": parse_euro(price_raw),
+                        "price_eur": price_eur,
+                        "estimated_shipping_eur": round(est_ship, 2),
+                        "estimated_total_eur": estimated_total,
+                        "under_target": bool(under_target_comps),
+                        "under_target_components": under_target_comps,
                         "published_iso": pub_dt.isoformat() if pub_dt else None,
                         "age_hours": round((now - pub_dt).total_seconds() / 3600.0, 2) if pub_dt else None,
                         "is_odr_or_bundle": bool(odr_pat.search(title)),
@@ -1184,24 +1256,71 @@ def fetch_dealabs_rss(
                     }
                 )
 
-    matches.sort(key=lambda x: x.get("age_hours") if x.get("age_hours") is not None else 999.0)
+    matches.sort(
+        key=lambda x: (
+            0 if x.get("under_target") else 1,
+            x.get("age_hours") if x.get("age_hours") is not None else 999.0,
+        )
+    )
     return {"max_age_hours": max_age_hours, "feeds": feed_statuses, "matches": matches}
 
 
 def fetch_one_target(
-    task: dict[str, Any], policy: dict[str, Any], now: datetime, mode: str = "morning"
+    task: dict[str, Any],
+    policy: dict[str, Any],
+    now: datetime,
+    mode: str = "morning",
+    controller: DomainFetchController | None = None,
 ) -> dict[str, Any]:
     url = task["url"]
     kind = task["kind"]
     sku = task["sku"]
     comp = task["component"]
+    host = urlparse(url).netloc.lower()
 
-    code, body, err = curl_get(url, timeout=15)
+    if controller is not None:
+        tripped = controller.is_tripped(host)
+        if tripped:
+            return {
+                "component": comp["name"],
+                "sku_label": sku["label"],
+                "source": kind,
+                "domain": host,
+                "url": url,
+                "http_status": 0,
+                "error": tripped,
+                "error_kind": "network",
+                "circuit_broken": True,
+                "reliable_offers": [],
+                "excluded_offers": [],
+            }
+        with controller.semaphore(host):
+            tripped = controller.is_tripped(host)
+            if tripped:
+                return {
+                    "component": comp["name"],
+                    "sku_label": sku["label"],
+                    "source": kind,
+                    "domain": host,
+                    "url": url,
+                    "http_status": 0,
+                    "error": tripped,
+                    "error_kind": "network",
+                    "circuit_broken": True,
+                    "reliable_offers": [],
+                    "excluded_offers": [],
+                }
+            code, body, err = curl_get(url, timeout=15)
+            controller.record_result(host, code, err)
+    else:
+        code, body, err = curl_get(url, timeout=15)
+
     if code in (403, 503):
         return {
             "component": comp["name"],
             "sku_label": sku["label"],
             "source": kind,
+            "domain": host,
             "url": url,
             "http_status": code,
             "skipped_antibot": True,
@@ -1213,6 +1332,7 @@ def fetch_one_target(
             "component": comp["name"],
             "sku_label": sku["label"],
             "source": "alternate.fr",
+            "domain": host,
             "url": url,
             "http_status": code,
             "timestamp_iso": now.isoformat(),
@@ -1221,13 +1341,16 @@ def fetch_one_target(
             "excluded_offers": [_retired_marker_offer("alternate.fr", "Alternate.fr", url, sku, now)],
         }
     if code != 200 or (err and code == 200):
+        err_kind = "network" if (code == 0 or (err and code == 200) or code >= 500) else "http"
         return {
             "component": comp["name"],
             "sku_label": sku["label"],
             "source": kind,
+            "domain": host,
             "url": url,
             "http_status": code,
             "error": err or f"HTTP {code}",
+            "error_kind": err_kind,
             "reliable_offers": [],
             "excluded_offers": [],
         }
@@ -1251,6 +1374,9 @@ def fetch_one_target(
 
     res["component"] = comp["name"]
     res["sku_label"] = sku["label"]
+    res["domain"] = host
+    if res.get("error"):
+        res["error_kind"] = "selector"
     return res
 
 
@@ -1525,6 +1651,80 @@ def compute_cart_scenarios(
     return scenarios[:8]
 
 
+def build_parser_health(raw_results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Build structured parser health separating selector/HTTP issues from domain network outages."""
+    ph_errors: list[dict[str, Any]] = []
+    selector_errors: list[dict[str, Any]] = []
+    http_errors: list[dict[str, Any]] = []
+    network_errors: list[dict[str, Any]] = []
+    domain_agg: dict[str, dict[str, Any]] = {}
+
+    for r in raw_results:
+        if not r.get("error"):
+            continue
+        domain = str(r.get("domain") or urlparse(str(r.get("url") or "")).netloc).lower()
+        http_status = r.get("http_status", 0)
+        err_kind = r.get("error_kind")
+        if not err_kind:
+            if http_status == 0 or (isinstance(http_status, int) and http_status >= 500):
+                err_kind = "network"
+            elif http_status == 200:
+                err_kind = "selector"
+            else:
+                err_kind = "http"
+        cb = bool(r.get("circuit_broken", False))
+        entry = {
+            "source": r["source"],
+            "domain": domain,
+            "component": r["component"],
+            "sku_label": r["sku_label"],
+            "http_status": http_status,
+            "error": r["error"],
+            "error_kind": err_kind,
+            "circuit_broken": cb,
+        }
+        ph_errors.append(entry)
+        if err_kind == "selector":
+            selector_errors.append(entry)
+        elif err_kind == "http":
+            http_errors.append(entry)
+        else:
+            network_errors.append(entry)
+            d_rec = domain_agg.setdefault(
+                domain or str(r["source"]),
+                {
+                    "domain": domain or str(r["source"]),
+                    "count": 0,
+                    "circuit_broken_count": 0,
+                    "sample_error": str(r["error"]),
+                },
+            )
+            d_rec["count"] += 1
+            if cb:
+                d_rec["circuit_broken_count"] += 1
+
+    network_domains = sorted(domain_agg.values(), key=lambda x: (-x["count"], x["domain"]))
+    antibot_count = sum(1 for r in raw_results if r.get("skipped_antibot"))
+    retired_count = sum(1 for r in raw_results if r.get("retired_silent"))
+    stale_cg_total = sum(1 for r in raw_results if r.get("stale_morning_cg"))
+    ok_count = len(raw_results) - antibot_count - retired_count - len(ph_errors)
+    return {
+        "total_targets": len(raw_results),
+        "ok_count": ok_count,
+        "antibot_skipped": antibot_count,
+        "retired_silent": retired_count,
+        "stale_morning_cg": stale_cg_total,
+        "error_count": len(ph_errors),
+        "errors": ph_errors,
+        "selector_error_count": len(selector_errors),
+        "selector_errors": selector_errors,
+        "http_error_count": len(http_errors),
+        "network_error_count": len(network_errors),
+        "network_domains": network_domains,
+        "circuit_broken_count": sum(1 for e in network_errors if e.get("circuit_broken")),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Fetch live PC component prices (Level 1 + promos + Dealabs/MyDealz).")
     parser.add_argument("--config", default="components.json")
@@ -1540,6 +1740,7 @@ def main() -> int:
         help="Optional tiered promo simulation e.g. 'TopAchat:0:5,500:6,1000:7' or 'TopAchat:500:-40EUR'",
     )
     parser.add_argument("--max-workers", type=int, default=8)
+    parser.add_argument("--max-per-host", type=int, default=2)
     args = parser.parse_args()
 
     now = datetime.now(PARIS_TZ)
@@ -1559,9 +1760,10 @@ def main() -> int:
                 if u:
                     tasks.append({"component": comp, "sku": sku, "kind": kind, "url": u})
 
+    controller = DomainFetchController(max_per_host=args.max_per_host, breaker_threshold=2)
     raw_results: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.max_workers) as pool:
-        futs = [pool.submit(fetch_one_target, t, policy, now, args.mode) for t in tasks]
+        futs = [pool.submit(fetch_one_target, t, policy, now, args.mode, controller) for t in tasks]
         for fut in concurrent.futures.as_completed(futs):
             raw_results.append(fut.result())
 
@@ -1570,7 +1772,9 @@ def main() -> int:
         "date": now.strftime("%Y-%m-%d"),
         "fetched_at_iso": now.isoformat(),
         "components": {},
+        "merchant_offers": {},
     }
+    merchant_matrix_raw: dict[str, dict[str, dict[str, Any]]] = {}
 
     for comp in watching_components:
         name = comp["name"]
@@ -1587,6 +1791,7 @@ def main() -> int:
             source_log.append(
                 {
                     "source": r["source"],
+                    "domain": r.get("domain"),
                     "sku_label": r["sku_label"],
                     "url": r["url"],
                     "http_status": r["http_status"],
@@ -1597,6 +1802,8 @@ def main() -> int:
                     "retired_silent": r.get("retired_silent", False),
                     "stale_morning_cg": r.get("stale_morning_cg", False),
                     "error": r.get("error"),
+                    "error_kind": r.get("error_kind"),
+                    "circuit_broken": r.get("circuit_broken", False),
                     "reliable_count": len(r.get("reliable_offers", [])),
                     "excluded_count": len(r.get("excluded_offers", [])),
                 }
@@ -1606,6 +1813,20 @@ def main() -> int:
         deduped = dedupe_freshness_wins(all_reliable, all_offers=all_reliable + non_stale_excluded)
         primary = sorted([o for o in deduped if not o.get("reference_only")], key=lambda o: o["total_eur"])
         reference = sorted([o for o in deduped if o.get("reference_only")], key=lambda o: o["total_eur"])
+
+        for off in primary:
+            m_name = off["merchant"]
+            cur = merchant_matrix_raw.setdefault(m_name, {}).get(name)
+            if cur is None or off["price_eur"] < cur["price_eur"]:
+                merchant_matrix_raw[m_name][name] = {
+                    "sku_label": off["sku_label"],
+                    "price_eur": round(float(off["price_eur"]), 2),
+                    "shipping_eur": round(float(off["shipping_eur"]), 2),
+                    "total_eur": round(float(off["total_eur"]), 2),
+                    "stock_tier": off.get("stock_tier", "immediate"),
+                    "optional": bool(comp.get("optional", False)),
+                    "url": off.get("url", ""),
+                }
 
         unique_merchants = sorted({o["merchant"] for o in primary})
         top3 = [o["total_eur"] for o in primary[:3]]
@@ -1654,6 +1875,12 @@ def main() -> int:
             "sources": sorted(source_log, key=lambda s: (s["source"], s["sku_label"])),
         }
 
+    variants_snapshot["merchant_offers"] = {
+        m: dict(sorted(comps_d.items()))
+        for m, comps_d in sorted(merchant_matrix_raw.items())
+        if len(comps_d) >= 2
+    }
+
     mandatory_comps = [c for c in watching_components if not c.get("optional", False)]
     mandatory_names = [c["name"] for c in mandatory_comps]
     targets_by_comp = {c["name"]: float(c["target_price_eur"]) for c in mandatory_comps}
@@ -1696,30 +1923,11 @@ def main() -> int:
         feeds = list(cfg.get("dealabs_rss_feeds", [])) + list(cfg.get("mydealz_rss_feeds", []))
         dealabs = fetch_dealabs_rss(feeds, cfg["components"], policy, max_age, now)
 
-    ph_errors = [
-        {
-            "source": r["source"],
-            "component": r["component"],
-            "sku_label": r["sku_label"],
-            "http_status": r["http_status"],
-            "error": r["error"],
-        }
-        for r in raw_results
-        if r.get("error")
-    ]
-    antibot_count = sum(1 for r in raw_results if r.get("skipped_antibot"))
-    retired_count = sum(1 for r in raw_results if r.get("retired_silent"))
-    stale_cg_total = sum(1 for r in raw_results if r.get("stale_morning_cg"))
-    ok_count = len(raw_results) - antibot_count - retired_count - len(ph_errors)
-    parser_health = {
-        "total_targets": len(raw_results),
-        "ok_count": ok_count,
-        "antibot_skipped": antibot_count,
-        "retired_silent": retired_count,
-        "stale_morning_cg": stale_cg_total,
-        "error_count": len(ph_errors),
-        "errors": ph_errors,
-    }
+    parser_health = build_parser_health(raw_results)
+    ok_count = parser_health["ok_count"]
+    antibot_count = parser_health["antibot_skipped"]
+    retired_count = parser_health["retired_silent"]
+    stale_cg_total = parser_health["stale_morning_cg"]
 
     payload = {
         "fetched_at_iso": now.isoformat(),
@@ -1740,10 +1948,19 @@ def main() -> int:
 
     print(f"=== Veille Live Fetch ({args.mode}) @ {now.strftime('%Y-%m-%d %H:%M:%S %Z')} ===")
     stale_txt = f" · {stale_cg_total} CG matin ignoré(s)" if stale_cg_total else ""
+    net_dom_txt = (
+        f" ({len(parser_health['network_domains'])} domaine(s) injoignable(s), "
+        f"{parser_health['selector_error_count']} sélecteur, {parser_health['http_error_count']} HTTP)"
+        if parser_health["error_count"]
+        else ""
+    )
     print(
         f"=== Santé parsers : {ok_count}/{len(raw_results)} OK · "
-        f"{antibot_count} anti-bot · {retired_count} retiré(s){stale_txt} · {len(ph_errors)} erreur(s) ==="
+        f"{antibot_count} anti-bot · {retired_count} retiré(s){stale_txt} · {parser_health['error_count']} erreur(s){net_dom_txt} ==="
     )
+    for dom in parser_health["network_domains"]:
+        cb_txt = f", {dom['circuit_broken_count']} court-circuitée(s)" if dom["circuit_broken_count"] else ""
+        print(f"    ! RESEAU {dom['domain']}: {dom['count']} fiche(s) en échec{cb_txt} ({dom['sample_error']})")
     for name in [c["name"] for c in watching_components]:
         info = comp_map[name]
         best = info["best_offer"]
@@ -1761,7 +1978,7 @@ def main() -> int:
                 )
         else:
             print(f"- {name}: AUCUNE OFFRE FRAÎCHE FIABLE EN STOCK")
-        for e in [s for s in info["sources"] if s.get("error")]:
+        for e in [s for s in info["sources"] if s.get("error") and s.get("error_kind") != "network"]:
             print(f"    ! ERR {e['source']} ({e['sku_label']}): HTTP {e['http_status']} {e['error']}")
         for sk in [s for s in info["sources"] if s.get("skipped_antibot")]:
             print(f"    ~ ANTIBOT {sk['source']} ({sk['sku_label']}): HTTP {sk['http_status']} (ignoré)")
@@ -1789,8 +2006,10 @@ def main() -> int:
         print(f"=== Dealabs FR + MyDealz DE RSS (< {dealabs['max_age_hours']}h): {len(dealabs['matches'])} match(es) ===")
         for m in dealabs["matches"][:8]:
             odr_tag = " [ODR/BUNDLE]" if m.get("is_odr_or_bundle") else ""
+            tgt_tag = " [SOUS CIBLE !]" if m.get("under_target") else ""
             reg_tag = f"[{m.get('feed_region', 'FR')}]"
-            print(f"  * {reg_tag}[{','.join(m['components'])}]{odr_tag} {m['title']} — {m['merchant']} {m['price_raw']}")
+            est_txt = f" (est. {m['estimated_total_eur']:.2f} € livré)" if m.get("estimated_total_eur") is not None else ""
+            print(f"  * {reg_tag}[{','.join(m['components'])}]{tgt_tag}{odr_tag} {m['title']} — {m['merchant']} {m['price_raw']}{est_txt}")
 
     print(f"JSON écrit: {out_path}")
     return 0

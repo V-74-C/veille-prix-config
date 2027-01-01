@@ -258,20 +258,26 @@ def evaluate_status(
     rolling_max_7d: float | None,
     is_new_corroborated_low: bool,
     corroborated: bool = True,
+    stock_tier: str | None = None,
+    active_odr: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     """Evaluate ACHETER / SURVEILLER / ATTENDRE status consistently across Python scripts."""
     target = float(comp["target_price_eur"])
     avg30 = float(comp["market_avg_30d_eur"])
     auto_targets = bool(rules.get("auto_update_targets", False))
+    allow_supplier_for_buy = bool(rules.get("allow_supplier_for_buy", False))
     watch_margin = float(rules.get("watch_margin_pct", 7))
     watch_drop_7d = float(rules.get("watch_drop_7d_pct", 3))
+    supplier_blocked = stock_tier == "supplier" and not allow_supplier_for_buy
 
     if total_eur <= target:
-        if corroborated:
-            return "ACHETER", f"≤ cible ({fmt_eur(target, 0)})"
-        return "SURVEILLER", f"≤ cible ({fmt_eur(target, 0)}) — à corroborer"
+        if not corroborated:
+            return "SURVEILLER", f"≤ cible ({fmt_eur(target, 0)}) — à corroborer"
+        if supplier_blocked:
+            return "SURVEILLER", f"≤ cible ({fmt_eur(target, 0)}) — délai fournisseur"
+        return "ACHETER", f"≤ cible ({fmt_eur(target, 0)})"
 
-    if auto_targets and corroborated and is_new_corroborated_low and total_eur <= avg30 * 0.95:
+    if auto_targets and corroborated and not supplier_blocked and is_new_corroborated_low and total_eur <= avg30 * 0.95:
         return "ACHETER", "nouveau min ≤ moy. 30j -5 %"
 
     if total_eur <= target * (1.0 + watch_margin / 100.0):
@@ -280,5 +286,15 @@ def evaluate_status(
         return "SURVEILLER", f"baisse {fmt_pct((total_eur / prev_total - 1) * 100)} vs J-1"
     if rolling_max_7d and total_eur <= rolling_max_7d * (1.0 - watch_drop_7d / 100.0):
         return "SURVEILLER", f"repli {fmt_pct((total_eur / rolling_max_7d - 1) * 100)} sur 7j"
+
+    if active_odr:
+        try:
+            odr_amt = float(active_odr.get("amount_eur", 0))
+            if odr_amt > 0:
+                net_odr = round(total_eur - odr_amt, 2)
+                if net_odr <= target:
+                    return "SURVEILLER", f"net ODR {fmt_eur(net_odr)} ≤ cible ({fmt_eur(target, 0)})"
+        except (TypeError, ValueError):
+            pass
 
     return "ATTENDRE", f"{fmt_pct((total_eur / target - 1) * 100)} vs cible"

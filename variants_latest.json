@@ -1,6 +1,6 @@
 {
   "date": "2027-01-01",
-  "fetched_at_iso": "2027-01-01T12:29:09.051005+01:00",
+  "fetched_at_iso": "2027-01-01T12:40:12.864261+01:00",
   "components": {
     "Thermaltake The Tower 600 - Bumblebee": {
       "category": "Boîtier",
@@ -43,7 +43,7 @@
           "url": "https://www.alternate.fr/AMD/Ryzen-7-9800X3D-4-7-GHz-5-2-GHz-Turbo-Boost-socket-AM5-processeur/html/product/100093605",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 8,
+          "in_stock_merchants_count": 9,
           "delta_vs_cheapest_eur": 0.0
         }
       ]
@@ -63,7 +63,7 @@
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609",
+          "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 6,
@@ -79,7 +79,7 @@
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/msi-mag-b850-tomahawk-max-wifi-4711377290623",
+          "url": "https://www.amazon.fr/dp/B0DPKVF29H",
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 3,
@@ -153,7 +153,7 @@
           "url": "https://infomaxparis.com/fr/carte-graphique-pc-gamer/34865-asus-prime-geforce-rtx-5070-ti-16gb-gddr7-oc-edition.html",
           "stock_tier": "immediate",
           "stock_text": "En stock",
-          "in_stock_merchants_count": 3,
+          "in_stock_merchants_count": 4,
           "delta_vs_cheapest_eur": 112.81
         },
         {
@@ -370,7 +370,7 @@
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
-          "url": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445",
+          "url": "https://www.amazon.fr/dp/B0D9C1DT62",
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 10,
@@ -460,7 +460,7 @@
         "total_eur": 142.49,
         "stock_tier": "immediate",
         "optional": false,
-        "url": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445"
+        "url": "https://www.amazon.fr/dp/B0D9C1DT62"
       },
       "Carte mère ATX B850 WiFi": {
         "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
@@ -469,7 +469,7 @@
         "total_eur": 196.35,
         "stock_tier": "immediate",
         "optional": false,
-        "url": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609"
+        "url": "https://www.amazon.fr/dp/B0DP5DQPRC"
       },
       "RTX 5070 Ti 16 Go (Noire)": {
         "sku_label": "MSI GeForce RTX 5070 Ti 16G Ventus 3X OC (Noir/Argent)",
@@ -478,7 +478,7 @@
         "total_eur": 1571.0,
         "stock_tier": "immediate",
         "optional": false,
-        "url": "https://www.comparateur-gamer.fr/prix/msi-geforce-rtx-5070-ti-16g-ventus-3x-oc-4711377301589"
+        "url": "https://www.amazon.fr/dp/B0DV9GC9SR"
       }
     },
     "Cdiscount": {
@@ -697,6 +697,15 @@
       }
     },
     "Infomax Paris": {
+      "AMD Ryzen 7 9800X3D": {
+        "sku_label": "Boxed (boîte / sans ventirad)",
+        "price_eur": 539.0,
+        "shipping_eur": 11.9,
+        "total_eur": 550.9,
+        "stock_tier": "immediate",
+        "optional": false,
+        "url": "https://infomaxparis.com/fr/processeur-pc-gamer/34691-amd-ryzen-7-9800x3d-47-ghz-52-ghz.html"
+      },
       "RTX 5070 Ti 16 Go (Noire)": {
         "sku_label": "PNY GeForce RTX 5070 Ti 16 Go Overclocked Triple Fan",
         "price_eur": 1539.0,

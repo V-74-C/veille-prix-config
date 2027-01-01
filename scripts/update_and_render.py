@@ -27,6 +27,7 @@ from common import (  # noqa: E402
     PARIS_TZ,
     esc,
     evaluate_status,
+    find_asin_for_component,
     fmt_date_fr,
     fmt_date_short,
     fmt_eur,
@@ -168,6 +169,7 @@ def build_row_html(
     alt_bg: bool,
     watch_margin_pct: float = 7.0,
     show_equal_min: bool = False,
+    run_date: str | None = None,
 ) -> str:
     comp = item["comp"]
     row = item["row"]
@@ -235,9 +237,21 @@ def build_row_html(
         until = fmt_date_short(odr["valid_until"]) if odr.get("valid_until") else ""
         until_txt = f" ({until})" if until else ""
         hit_txt = " ≤ cible !" if net_odr <= target else ""
+        exp_html = ""
+        if odr.get("valid_until") and run_date:
+            try:
+                rem_odr = (
+                    datetime.strptime(str(odr["valid_until"]), "%Y-%m-%d")
+                    - datetime.strptime(run_date, "%Y-%m-%d")
+                ).days
+                if 0 <= rem_odr <= 3:
+                    exp_lbl = "⚠ expire aujourd'hui !" if rem_odr == 0 else f"⚠ expire J-{rem_odr} !"
+                    exp_html = f'<span style="color:#b91c1c;font-weight:700;"> · {esc(exp_lbl)}</span>'
+            except ValueError:
+                pass
         odr_html = (
             f'<div style="font-size:10px;color:#15803d;font-weight:700;margin-top:2px;">'
-            f'Net ODR -{fmt_eur(amt, 0)} : {esc(fmt_eur(net_odr))}{esc(until_txt)}{esc(hit_txt)}</div>'
+            f'Net ODR -{fmt_eur(amt, 0)} : {esc(fmt_eur(net_odr))}{esc(until_txt)}{esc(hit_txt)}{exp_html}</div>'
         )
 
     gap_eur = round(total - target, 2)
@@ -337,6 +351,18 @@ def build_row_html(
     else:
         btn_style = "background-color:#f8fafc;border:1px solid #e2e8f0;color:#475569;"
 
+    quick_links_html = ""
+    if status in ("ACHETER", "SURVEILLER"):
+        asin = find_asin_for_component(comp, row.get("variant", ""))
+        if asin:
+            quick_links_html = (
+                f'<div style="margin-top:4px;font-size:9.5px;line-height:1.3;white-space:nowrap;">'
+                f'<a href="https://keepa.com/#!product/4-{esc(asin)}" target="_blank" rel="noopener noreferrer" style="color:#64748b;text-decoration:none;">Keepa</a>'
+                f' · '
+                f'<a href="https://www.amazon.de/dp/{esc(asin)}" target="_blank" rel="noopener noreferrer" style="color:#64748b;text-decoration:none;">AMZ.de</a>'
+                f'</div>'
+            )
+
     return f"""                  <tr style="background-color:{bg};">
                     <td style="padding:12px 10px 12px 9px;border-left:{accent_border};border-bottom:1px solid #e2e8f0;vertical-align:top;width:32%;">
                       <div style="font-size:13px;font-weight:700;color:#0f172a;line-height:1.3;">{esc(display_component_title(comp))}</div>
@@ -360,7 +386,7 @@ def build_row_html(
                       {imm_line_html}
                     </td>
                     <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle;text-align:center;width:10%;">
-                      <a href="{esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 8px;{btn_style}text-decoration:none;border-radius:6px;font-size:10.5px;font-weight:600;white-space:nowrap;">{esc(btn_label)}</a>
+                      <a href="{esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 8px;{btn_style}text-decoration:none;border-radius:6px;font-size:10.5px;font-weight:600;white-space:nowrap;">{esc(btn_label)}</a>{quick_links_html}
                     </td>
                   </tr>"""
 
@@ -553,7 +579,7 @@ def render_html(
     buy_block_html = ""
     if priority_items:
         has_buy = any(it["status"] == "ACHETER" or it.get("is_new_buy") for it in priority_items)
-        has_drop = any(it.get("drop_vs_morning_pct") is not None for it in priority_items)
+        has_drop = any(it.get("drop_vs_morning_pct") is not None or it.get("is_new_odr_target") for it in priority_items)
         if has_buy:
             box_bg, box_bd, accent_fg, hd_fg, line_bd, txt_fg = "#f0fdf4", "#bbf7d0", "#16a34a", "#166534", "#dcfce7", "#14532d"
         elif has_drop:
@@ -569,6 +595,8 @@ def render_html(
                 badge, badge_bg, badge_fg, show_cmd = "NOUVEAU — ACHETER", "#166534", "#ffffff", True
             elif it["status"] == "ACHETER":
                 badge, badge_bg, badge_fg, show_cmd = "ACHETER", "#166534", "#ffffff", True
+            elif it.get("is_new_odr_target"):
+                badge, badge_bg, badge_fg, show_cmd = "NET ODR ≤ CIBLE", "#0f766e", "#ffffff", False
             elif it.get("drop_vs_morning_pct") is not None:
                 badge, badge_bg, badge_fg, show_cmd = (
                     f"BAISSE {fmt_pct(it['drop_vs_morning_pct'])} vs matin",
@@ -711,7 +739,7 @@ def render_html(
           </tr>"""
 
     mandatory_rows_html = "\n".join(
-        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min)
+        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min, run_date=run_date)
         for i, it in enumerate(mandatory_items)
     )
     total_row_html = _render_total_row_html(
@@ -722,7 +750,7 @@ def render_html(
         watch_margin_pct,
     )
     optional_rows_html = "\n".join(
-        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min)
+        build_row_html(it, i % 2 == 1, watch_margin_pct=watch_margin_pct, show_equal_min=show_equal_min, run_date=run_date)
         for i, it in enumerate(optional_items)
     )
 
@@ -783,27 +811,34 @@ def render_html(
     promos_obj = meta.get("promos") or {}
     promos_url = promos_obj.get("url") or "https://www.topachat.com/bon-plan"
     all_promos = promos_obj.get("promos") or []
-    sitewide_promos = [p for p in all_promos if p.get("scope") != "selection"][:4]
+    sitewide_promos = [p for p in all_promos if p.get("scope") != "selection"][:6]
     selection_promos = [p for p in all_promos if p.get("scope") == "selection"]
     if sitewide_promos or selection_promos:
         p_lines: list[str] = []
         for p in sitewide_promos:
             snip = truncate_words(str(p.get("snippet", "")), 105)
+            p_merch = str(p.get("merchant") or "TopAchat")
+            p_url = str(p.get("url") or promos_url)
             disc_txt = f' <span style="color:#0369a1;font-weight:700;">({esc(p["discount_label"])})</span>' if p.get("discount_label") else ""
             p_lines.append(
                 f'• <span style="display:inline-block;padding:1px 5px;border-radius:4px;background-color:#e0f2fe;color:#0369a1;font-size:9.5px;font-weight:700;">CODE {esc(p.get("code", ""))}</span>'
                 f'{disc_txt} {esc(snip)} · '
-                f'<a href="{esc(promos_url)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;text-decoration:none;font-weight:600;">TopAchat →</a>'
+                f'<a href="{esc(p_url)}" target="_blank" rel="noopener noreferrer" style="color:#0369a1;text-decoration:none;font-weight:600;">{esc(p_merch)} →</a>'
             )
         if selection_promos:
-            sel_parts = []
+            sel_groups: dict[tuple[str, str], list[str]] = {}
             for p in selection_promos:
+                p_merch = str(p.get("merchant") or "TopAchat")
+                p_url = str(p.get("url") or promos_url)
                 dl = p.get("discount_label") or ""
-                sel_parts.append(f"{p.get('code', '')} ({dl})" if dl else str(p.get("code", "")))
-            p_lines.append(
-                f'<span style="color:#64748b;">Sélection TopAchat : {esc(" · ".join(sel_parts))} — '
-                f'<a href="{esc(promos_url)}" target="_blank" rel="noopener noreferrer" style="color:#475569;text-decoration:underline;">voir /bon-plan →</a></span>'
-            )
+                part = f"{p.get('code', '')} ({dl})" if dl else str(p.get("code", ""))
+                sel_groups.setdefault((p_merch, p_url), []).append(part)
+            for (p_merch, p_url), sel_parts in sel_groups.items():
+                cta_lbl = "voir /bon-plan →" if (p_merch == "TopAchat" and "/bon-plan" in p_url) else f"voir {p_merch} →"
+                p_lines.append(
+                    f'<span style="color:#64748b;">Sélection {esc(p_merch)} : {esc(" · ".join(sel_parts))} — '
+                    f'<a href="{esc(p_url)}" target="_blank" rel="noopener noreferrer" style="color:#475569;text-decoration:underline;">{esc(cta_lbl)}</a></span>'
+                )
         opt_sections.append(
             '<div style="font-size:10px;font-weight:700;color:#0369a1;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:3px;">Codes promo détectés</div>'
             + "<br>".join(p_lines)
@@ -925,7 +960,19 @@ def render_html(
     )
 
     sources_footer = meta.get("sources_footer") or _build_sources_footer_from_snapshot(meta.get("_snapshot_ref"), run_date)
-    promo_footer = meta.get("promo_footer") or "Codes promo TopAchat /bon-plan & flux RSS Dealabs FR / MyDealz DE."
+    _promo_label_map = {
+        "topachat": "TopAchat",
+        "ldlc": "LDLC",
+        "materiel_net": "Materiel.net",
+        "materiel": "Materiel.net",
+    }
+    _promo_keys = [k for k, u in (cfg.get("promo_pages") or {}).items() if u]
+    if len(_promo_keys) > 1:
+        _promo_names = " / ".join(_promo_label_map.get(k.lower(), k) for k in _promo_keys)
+        _default_promo_footer = f"Codes promo {_promo_names} & flux RSS Dealabs FR / MyDealz DE."
+    else:
+        _default_promo_footer = "Codes promo TopAchat /bon-plan & flux RSS Dealabs FR / MyDealz DE."
+    promo_footer = meta.get("promo_footer") or _default_promo_footer
     excluded_footer = meta.get("excluded_footer") or "Occasions, reconditionnés, hors stock, marketplaces et vendeurs < 3,5/5 (getgoods.com, Pearl.fr, AliExpress, Kaufland, JoyBuy) exclus."
     already_owned = ", ".join(cfg.get("already_owned", [])) or "aucun"
 
@@ -1141,7 +1188,13 @@ def build_push_message(
     for it in extra_items or []:
         row = it["row"]
         comp = it["comp"]
-        if it.get("drop_vs_morning_pct") is not None:
+        if it.get("is_new_odr_target"):
+            odr = it.get("active_odr") or {}
+            net_odr = round(float(row["total_eur"]) - float(odr.get("amount_eur", 0)), 2)
+            parts.append(
+                f"NET ODR <= CIBLE {comp['name']} : {fmt_eur(net_odr)} net chez {row['merchant']}"
+            )
+        elif it.get("drop_vs_morning_pct") is not None:
             parts.append(
                 f"BAISSE {fmt_pct(it['drop_vs_morning_pct'])} {comp['name']} : {fmt_eur(float(row['total_eur']))} chez {row['merchant']}"
             )
@@ -1546,6 +1599,7 @@ def main() -> int:
 
         triggered_evening = False
         is_new_buy = False
+        is_new_odr_target = False
         newly_critical = False
         drop_vs_morning_pct = None
         if is_flash:
@@ -1554,6 +1608,20 @@ def main() -> int:
             if status == "ACHETER" and not was_buy:
                 triggered_evening = True
                 is_new_buy = True
+            if active_odr and corroborated and status != "ACHETER":
+                try:
+                    odr_amt = float(active_odr.get("amount_eur", 0))
+                except (TypeError, ValueError):
+                    odr_amt = 0.0
+                target_val = float(comp["target_price_eur"])
+                if (
+                    odr_amt > 0
+                    and round(total - odr_amt, 2) <= target_val
+                    and m_total is not None
+                    and round(m_total - odr_amt, 2) > target_val
+                ):
+                    triggered_evening = True
+                    is_new_odr_target = True
             if m_total is not None and total <= m_total * 0.95:
                 triggered_evening = True
                 drop_vs_morning_pct = round((total / m_total - 1.0) * 100.0, 1)
@@ -1607,6 +1675,7 @@ def main() -> int:
                 "active_odr": active_odr,
                 "triggered_evening": triggered_evening,
                 "is_new_buy": is_new_buy,
+                "is_new_odr_target": is_new_odr_target,
                 "is_new_low": is_new_low,
                 "newly_critical": newly_critical,
                 "drop_vs_morning_pct": drop_vs_morning_pct,
@@ -1802,7 +1871,13 @@ def main() -> int:
     new_buy_items = [it for it in items if it.get("is_new_buy")]
     extra_flash_items = [
         it for it in items
-        if is_flash and not it.get("is_new_buy") and (it.get("drop_vs_morning_pct") is not None or it.get("newly_critical"))
+        if is_flash
+        and not it.get("is_new_buy")
+        and (
+            it.get("is_new_odr_target")
+            or it.get("drop_vs_morning_pct") is not None
+            or it.get("newly_critical")
+        )
     ]
     push_hot_deals = new_under_target_deals if is_flash else under_target_deals
     push_env_configured = bool(

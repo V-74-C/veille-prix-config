@@ -298,3 +298,32 @@ def evaluate_status(
             pass
 
     return "ATTENDRE", f"{fmt_pct((total_eur / target - 1) * 100)} vs cible"
+
+
+def find_asin_for_component(comp: dict[str, Any], variant_str: str = "") -> str | None:
+    """Return the exact Keepa ASIN for a component variant without leaking another SKU's ASIN."""
+    all_skus = comp.get("tracked_skus") or []
+    skus = [s for s in all_skus if not s.get("reference_only")] or all_skus
+    if not skus:
+        return None
+    v_low = (variant_str or "").strip().lower()
+    if v_low:
+        for s in skus:
+            label = str(s.get("label") or "").strip().lower()
+            if label and label == v_low:
+                return s.get("keepa_asin") or None
+        for s in skus:
+            mpn = str(s.get("mpn") or "").strip().lower()
+            if mpn and mpn in v_low:
+                return s.get("keepa_asin") or None
+        v_base = v_low.split("(", 1)[0].strip()
+        if v_base:
+            base_matches = [
+                s for s in skus if str(s.get("label") or "").split("(", 1)[0].strip().lower() == v_base
+            ]
+            if len(base_matches) == 1:
+                return base_matches[0].get("keepa_asin") or None
+    if len(skus) == 1:
+        return skus[0].get("keepa_asin") or None
+    return None
+

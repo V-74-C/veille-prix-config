@@ -88,6 +88,73 @@ PROMO_STOPWORDS = {
     "UNE",
     "EST",
     "SONT",
+    "LDLC",
+    "MATERIEL",
+    "MATERIEL.NET",
+    "GROSBILL",
+    "CYBERTEK",
+    "BONS",
+    "PLAN",
+    "PLANS",
+    "OFFRE",
+    "OFFRES",
+    "PAR",
+    "TTC",
+    "TVA",
+    "OUI",
+    "NON",
+    "AUX",
+    "SES",
+    "NOS",
+    "VOS",
+    "VIE",
+    "FIN",
+    "PAS",
+    "PEU",
+    "TOP",
+    "BON",
+    "NEW",
+    "PRO",
+    "MAX",
+    "MIN",
+    "EUR",
+    "USD",
+    "NET",
+    "WEB",
+    "APP",
+    "FAQ",
+    "SAV",
+    "CGV",
+    "PDF",
+    "USB",
+    "RGB",
+    "SSD",
+    "RAM",
+    "CPU",
+    "GPU",
+    "ATX",
+    "PSU",
+    "DDR",
+    "PCI",
+    "HDD",
+    "LED",
+    "LCD",
+    "IPS",
+    "QHD",
+    "FHD",
+    "UHD",
+    "HDR",
+    "FPS",
+    "GHZ",
+    "MHZ",
+    "ODR",
+}
+
+PROMO_PAGE_MERCHANTS = {
+    "topachat": "TopAchat",
+    "ldlc": "LDLC",
+    "materiel_net": "Materiel.net",
+    "materiel": "Materiel.net",
 }
 
 __all__ = [
@@ -425,6 +492,13 @@ def parse_comparateur_gamer(
             if m_href:
                 outbound_url = html_lib.unescape(m_href.group(1))
 
+        offer_url = url
+        if merchant == "Amazon.fr" and sku.get("keepa_asin"):
+            asin = str(sku["keepa_asin"]).strip()
+            m_out_asin = re.search(r"/dp/([A-Z0-9]{10})\b", outbound_url or "", re.I)
+            if m_out_asin is None or m_out_asin.group(1).upper() == asin.upper():
+                offer_url = f"https://www.amazon.fr/dp/{asin}"
+
         offer = {
             "source": "comparateur-gamer.fr",
             "source_timestamp": ts_iso,
@@ -446,7 +520,7 @@ def parse_comparateur_gamer(
             "total_eur": round(total_eur, 2),
             "shipping_source": shipping_source,
             "shipping_unknown": shipping_source == "unknown",
-            "url": url,
+            "url": offer_url,
             "outbound_url": outbound_url,
         }
 
@@ -970,21 +1044,36 @@ def _discount_range_label(pcts: list[float], eurs: list[float]) -> tuple[str, st
     return "", ""
 
 
-def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
-    """Extract plausible uppercase promo codes from TopAchat HTML, rejecting French stopwords.
+def extract_promos_from_html(
+    body: str, merchant: str = "TopAchat", url: str = ""
+) -> list[dict[str, str]]:
+    """Extract plausible uppercase promo codes from merchant HTML, rejecting French stopwords.
 
-    Aggregates repeated codes (e.g. ISEKAI across multiple SKUs), strips legal boilerplate,
-    avoids mid-word truncation, and tags each promo with scope ('selection' | 'sitewide')
-    and discount_label (e.g. '-30 %', '-15 à 50 €').
+    Supports TopAchat, LDLC, and Materiel.net promo pages. Aggregates repeated codes
+    (e.g. ISEKAI across multiple SKUs), strips legal/UI boilerplate, avoids mid-word truncation,
+    and tags each promo with scope ('selection' | 'sitewide'), discount_label, merchant, and url.
     """
     text = re.sub(r"<script.*?</script>|<style.*?</style>", " ", body, flags=re.S | re.I)
     text = strip_tags(text)
 
-    pat = re.compile(r"(?:code\s+promo|avec\s+le\s+code|code\s*:)\s+([A-Z0-9][A-Z0-9_-]{2,19})\b")
+    pat = re.compile(
+        r"(?i:code\s+promo(?:\s+(?:LDLC|Materiel\.net|TopAchat))?|avec\s+le\s+code|code\s*:)\s+([A-Z0-9][A-Z0-9_-]{2,19})\b"
+    )
     tpl_pat = re.compile(r"TopAchat\s+t['’]offre\s+(.+?)\s+Pour\s+profiter", re.I | re.S)
     legal_pat = re.compile(r"\*?\s*ce\s+coupon\s+de\s+r[ée]duction\b.*$", re.I | re.S)
+    ui_tail_pat = re.compile(
+        r"\s*(?:D[ée]tails\s*(?:de\s+l['’]offre|›)|Comment\s+utiliser\s+un\s+code)\b.*$",
+        re.I | re.S,
+    )
+    before_break_pat = re.compile(
+        r"[!.?]\s+|\buniquement(?:\s*\([^)]*\))?\s+|d[ée]tails\s*(?:de\s+l['’]offre|›)\s+",
+        re.I,
+    )
     selection_pat = re.compile(r"produits?\s+ci-dessous|s[ée]lection", re.I)
-    disc_pat = re.compile(r"-\s*(\d+(?:[.,]\d+)?)\s*(%|€)|(\d+(?:[.,]\d+)?)\s*(%|€\s+de\s+r[ée]duction)", re.I)
+    disc_pat = re.compile(
+        r"-\s*(\d+(?:[.,]\d+)?)\s*(%|€)|(\d+(?:[.,]\d+)?)\s*(%|€)\s+de\s+(?:r[ée]duction|remise)",
+        re.I,
+    )
     amount_in_tpl_pat = re.compile(r"(\d+(?:[.,]\d+)?)\s*(%|€)")
 
     agg: dict[str, dict[str, Any]] = {}
@@ -992,7 +1081,7 @@ def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
         code_tok = m.group(1)
         if code_tok in PROMO_STOPWORDS:
             continue
-        if len(code_tok) < 4 and not re.search(r"\d", code_tok):
+        if not re.search(r"[A-Z]", code_tok):
             continue
 
         entry = agg.setdefault(
@@ -1027,7 +1116,7 @@ def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
             continue
 
         # Generic promo context snapped to word/sentence boundaries
-        start = max(0, m.start() - 60)
+        start = max(0, m.start() - 125)
         end = min(len(text), m.end() + 90)
         if start > 0 and not text[start - 1].isspace():
             sp = text.find(" ", start, m.start())
@@ -1038,24 +1127,21 @@ def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
             if sp != -1:
                 end = sp
 
-        raw_ctx = re.sub(r"\s+", " ", text[start:end]).strip()
-        raw_ctx = legal_pat.sub("", raw_ctx).strip()
-        # Drop unrelated preceding sentence if separated by '! ' or '. ' before the promo code
         before_code = text[start : m.start()]
-        sent_breaks = list(re.finditer(r"[!.?]\s+", before_code))
-        if sent_breaks:
-            rel_start = sent_breaks[-1].end()
-            cand = text[start + rel_start : end]
-            cand = legal_pat.sub("", re.sub(r"\s+", " ", cand)).strip()
-            if cand:
-                raw_ctx = cand
-        # Drop unrelated trailing sentence after a clear sentence break following the code
-        after_rel = m.end() - (start + (sent_breaks[-1].end() if sent_breaks else 0))
-        if 0 < after_rel < len(raw_ctx):
-            tail_break = re.search(r"[!.?]\s+(?=[A-ZÀ-Ü])", raw_ctx[after_rel:])
-            if tail_break:
-                raw_ctx = raw_ctx[: after_rel + tail_break.start() + 1].strip()
-        # Trim trailing generic boilerplate starting with "Remise spéciale" etc. if followed by another code word
+        breaks = list(before_break_pat.finditer(before_code))
+        if breaks:
+            before_clean = before_code[breaks[-1].end() :]
+        else:
+            before_clean = before_code
+
+        after_code = text[m.end() : end]
+        after_clean = legal_pat.sub("", after_code)
+        after_clean = ui_tail_pat.sub("", after_clean)
+        tail_break = re.search(r"[!.?]\s+(?=[A-ZÀ-Ü])", after_clean)
+        if tail_break:
+            after_clean = after_clean[: tail_break.start() + 1]
+
+        raw_ctx = re.sub(r"\s+", " ", before_clean + text[m.start() : m.end()] + after_clean).strip()
         raw_ctx = truncate_words(raw_ctx, 115)
 
         entry["scopes"].add("selection" if selection_pat.search(raw_ctx) else "sitewide")
@@ -1078,7 +1164,7 @@ def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
         discount_label, amt_txt = _discount_range_label(info["pcts"], info["eurs"])
         if info["is_tpl"]:
             if amt_txt:
-                scope_desc = "sélection produits TopAchat" if scope == "selection" else "offre TopAchat"
+                scope_desc = f"sélection produits {merchant}" if scope == "selection" else f"offre {merchant}"
                 snippet = f"{amt_txt} de réduction immédiate ({scope_desc})"
             else:
                 snippet = truncate_words(info["raw_tpl_offer"], 115)
@@ -1090,21 +1176,96 @@ def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
                 "snippet": snippet,
                 "scope": scope,
                 "discount_label": discount_label,
+                "merchant": merchant,
+                "url": url,
             }
         )
     return results
 
 
+def extract_topachat_promos_from_html(body: str) -> list[dict[str, str]]:
+    """Backward-compatible wrapper for TopAchat promo HTML extraction."""
+    return extract_promos_from_html(body, merchant="TopAchat", url="")
+
+
+def fetch_all_promos(promo_pages: dict[str, str]) -> dict[str, Any]:
+    """Fetch promo codes across configured merchant promo pages in parallel."""
+    items = [(k, str(u).strip()) for k, u in (promo_pages or {}).items() if u]
+    if not items:
+        return {"url": "", "http_status": 0, "codes_found": 0, "promos": [], "pages": []}
+
+    def _fetch_one(pair: tuple[str, str]) -> tuple[dict[str, Any], list[dict[str, str]]]:
+        key, page_url = pair
+        merchant = PROMO_PAGE_MERCHANTS.get(key.lower(), normalize_merchant(key))
+        code, body, err = curl_get(page_url, timeout=15)
+        if code in (403, 503):
+            return (
+                {
+                    "key": key,
+                    "merchant": merchant,
+                    "url": page_url,
+                    "http_status": code,
+                    "codes_found": 0,
+                    "skipped_antibot": True,
+                    "error": None,
+                },
+                [],
+            )
+        if code != 200:
+            return (
+                {
+                    "key": key,
+                    "merchant": merchant,
+                    "url": page_url,
+                    "http_status": code,
+                    "codes_found": 0,
+                    "skipped_antibot": False,
+                    "error": err or f"HTTP {code}",
+                },
+                [],
+            )
+        found = extract_promos_from_html(body, merchant=merchant, url=page_url)
+        return (
+            {
+                "key": key,
+                "merchant": merchant,
+                "url": page_url,
+                "http_status": 200,
+                "codes_found": len(found),
+                "skipped_antibot": False,
+                "error": None,
+            },
+            found,
+        )
+
+    pages_info: list[dict[str, Any]] = []
+    all_promos: list[dict[str, str]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=min(3, len(items))) as pool:
+        for p_info, found in pool.map(_fetch_one, items):
+            pages_info.append(p_info)
+            all_promos.extend(found)
+
+    first_status = 200 if any(p["http_status"] == 200 for p in pages_info) else pages_info[0]["http_status"]
+    primary_url = promo_pages.get("topachat") or items[0][1]
+    return {
+        "url": primary_url,
+        "http_status": first_status,
+        "codes_found": len(all_promos),
+        "promos": all_promos,
+        "pages": pages_info,
+    }
+
+
 def fetch_topachat_promos(url: str) -> dict[str, Any]:
-    code, body, err = curl_get(url, timeout=15)
-    if code != 200:
-        return {"url": url, "http_status": code, "error": err, "promos": []}
-    promos = extract_topachat_promos_from_html(body)
+    """Backward-compatible single-page promo fetcher for TopAchat."""
+    res = fetch_all_promos({"topachat": url})
+    p0 = res["pages"][0] if res["pages"] else {}
     return {
         "url": url,
-        "http_status": 200,
-        "codes_found": len(promos),
-        "promos": promos,
+        "http_status": p0.get("http_status", res["http_status"]),
+        "error": p0.get("error"),
+        "codes_found": res["codes_found"],
+        "promos": res["promos"],
     }
 
 
@@ -1912,9 +2073,9 @@ def main() -> int:
 
     promos = None
     if args.include_promos:
-        topa_url = cfg.get("promo_pages", {}).get("topachat")
-        if topa_url:
-            promos = fetch_topachat_promos(topa_url)
+        promo_pages = cfg.get("promo_pages", {})
+        if promo_pages:
+            promos = fetch_all_promos(promo_pages)
 
     dealabs = None
     if args.include_dealabs:
@@ -1999,9 +2160,18 @@ def main() -> int:
                 f"vs {sc['best_individual_total_eur']:.2f} € (Δ {sc['delta_eur']:+.2f} €, {sc['delta_pct']:+.2f}%){promo_txt}"
             )
     if promos:
-        print(f"=== TopAchat /bon-plan (HTTP {promos['http_status']}): {promos.get('codes_found', 0)} code(s) ===")
-        for p in promos.get("promos", [])[:6]:
-            print(f"  * {p['code']}: {p['snippet'][:120]}")
+        pages_info = promos.get("pages") or []
+        if pages_info:
+            pg_parts = []
+            for p in pages_info:
+                tail = ", anti-bot" if p.get("skipped_antibot") else f": {p.get('codes_found', 0)}"
+                pg_parts.append(f"{p['merchant']} (HTTP {p['http_status']}{tail})")
+            print(f"=== Pages promo vérifiées : {', '.join(pg_parts)} ===")
+        else:
+            print(f"=== TopAchat /bon-plan (HTTP {promos['http_status']}): {promos.get('codes_found', 0)} code(s) ===")
+        for p in promos.get("promos", [])[:8]:
+            m_tag = f"[{p['merchant']}] " if p.get("merchant") else ""
+            print(f"  * {m_tag}{p['code']}: {p['snippet'][:120]}")
     if dealabs:
         print(f"=== Dealabs FR + MyDealz DE RSS (< {dealabs['max_age_hours']}h): {len(dealabs['matches'])} match(es) ===")
         for m in dealabs["matches"][:8]:

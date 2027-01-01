@@ -1306,6 +1306,254 @@ class TestVeillePipeline(unittest.TestCase):
             self.assertIn("seen_deal_urls", joined)
             self.assertIn("merchant_offers", joined)
 
+    def test_multi_merchant_promos_3letter_and_antibot(self) -> None:
+        topa_html = """
+        <p>TopAchat t'offre <strong>15 %</strong> de réduction immédiate sur les produits ci-dessous</p>
+        <p>Pour profiter de cette réduction de 15 %, il suffit d'entrer le code promo <strong>NYE</strong> dans ton panier</p>
+        <p>*Ce coupon de réduction est utilisable sur les commandes sur le site uniquement</p>
+        """
+        ldlc_html = """
+        <div class="code-item">
+          <p class="multiline-ellipsis">Jusqu'à 300&#x20AC; de remise immédiate au panier sur une sélection de TV Samsung</p>
+          <div class="bottom">Code promo LDLC <strong>TVSAMSUNG</strong> <a href="/code-promo/52885/">Détails ›</a></div>
+        </div>
+        <div>Comment utiliser un code promo LDLC sur votre panier ? Code promo 2027 non valide.</div>
+        """
+        mat_html = """
+        <div class="c-promotions__item">
+          <p>Jusqu'à 300€ de remise immédiate au panier sur une sélection de TV Samsung</p>
+          <p>Code promo Materiel.net <strong>SAMSUNGTV</strong> Détails de l'offre Offre valable jusqu'au 03/01/2027</p>
+        </div>
+        <div>Avec un code promo Materiel.net profitez de bons de réduction.</div>
+        """
+        p_topa = fetch_prices.extract_promos_from_html(topa_html, merchant="TopAchat", url="https://www.topachat.com/bon-plan")
+        p_ldlc = fetch_prices.extract_promos_from_html(ldlc_html, merchant="LDLC", url="https://www.ldlc.com/code-promo/")
+        p_mat = fetch_prices.extract_promos_from_html(mat_html, merchant="Materiel.net", url="https://www.materiel.net/code-promo/")
+
+        self.assertEqual([p["code"] for p in p_topa], ["NYE"])
+        self.assertEqual(p_topa[0]["discount_label"], "-15 %")
+        self.assertEqual(p_topa[0]["scope"], "selection")
+        self.assertEqual(p_topa[0]["merchant"], "TopAchat")
+
+        self.assertEqual([p["code"] for p in p_ldlc], ["TVSAMSUNG"])
+        self.assertEqual(p_ldlc[0]["discount_label"], "-300 €")
+        self.assertEqual(p_ldlc[0]["scope"], "selection")
+        self.assertEqual(p_ldlc[0]["merchant"], "LDLC")
+
+        self.assertEqual([p["code"] for p in p_mat], ["SAMSUNGTV"])
+        self.assertEqual(p_mat[0]["discount_label"], "-300 €")
+        self.assertEqual(p_mat[0]["scope"], "selection")
+        self.assertEqual(p_mat[0]["merchant"], "Materiel.net")
+
+        def _fake_curl(url, timeout=15):
+            if "topachat.com" in url:
+                return (200, topa_html, None)
+            if "ldlc.com" in url:
+                return (200, ldlc_html, None)
+            if "materiel.net" in url:
+                return (200, mat_html, None)
+            return (403, "forbidden", None)
+
+        with mock.patch.object(fetch_prices, "curl_get", side_effect=_fake_curl):
+            res = fetch_prices.fetch_all_promos(
+                {
+                    "topachat": "https://www.topachat.com/bon-plan",
+                    "ldlc": "https://www.ldlc.com/code-promo/",
+                    "materiel_net": "https://www.materiel.net/code-promo/",
+                    "grosbill": "https://www.grosbill.com/bons-plans",
+                }
+            )
+        self.assertEqual(res["http_status"], 200)
+        self.assertEqual(res["codes_found"], 3)
+        gb_page = next(p for p in res["pages"] if p["key"] == "grosbill")
+        self.assertTrue(gb_page["skipped_antibot"])
+        self.assertEqual(gb_page["http_status"], 403)
+
+        cfg = make_test_cfg()
+        cfg["promo_pages"] = {
+            "topachat": "https://www.topachat.com/bon-plan",
+            "ldlc": "https://www.ldlc.com/code-promo/",
+            "materiel_net": "https://www.materiel.net/code-promo/",
+        }
+        rendered = update_and_render.render_html(cfg, "morning", "2027-01-01", [], [], None, 1, {"promos": res})
+        self.assertIn("Sélection TopAchat : NYE (-15 %)", rendered)
+        self.assertIn("voir /bon-plan →", rendered)
+        self.assertIn("Sélection LDLC : TVSAMSUNG (-300 €)", rendered)
+        self.assertIn("voir LDLC →", rendered)
+        self.assertIn("Sélection Materiel.net : SAMSUNGTV (-300 €)", rendered)
+        self.assertIn("voir Materiel.net →", rendered)
+        self.assertIn("Codes promo TopAchat / LDLC / Materiel.net", rendered)
+
+    def test_amazon_clean_direct_url_and_keepa_links_in_report(self) -> None:
+        now = datetime(2027, 1, 1, 10, 0, tzinfo=PARIS_TZ)
+        cg_html = """
+        <div>Prix mis à jour le <strong>01/01/2027 à 09h</strong></div>
+        <!-- PRICE TABLE -->
+        <table>
+          <tr><th>Marchand</th><th>Nom</th><th>Stock</th><th>Livraison</th><th>Prix</th><th>Lien</th></tr>
+          <tr>
+            <td><img alt="Amazon.fr"><span>★ 1,8</span></td>
+            <td><div class="offer-name">Corsair RM850x ATX 3.1</div></td>
+            <td><span class="stock-dot sd-green">En stock</span></td>
+            <td>Gratuite</td>
+            <td><div class="price-main">142,49 €</div><div class="price-ship">Tout inclus</div></td>
+            <td><a href="https://www.amazon.fr/dp/B0D9C1DT62?tag=confgame-21&amp;linkCode=osi">Go</a></td>
+          </tr>
+        </table>
+        """
+        comp_psu = {"name": "Alimentation 850W ATX 3.1", "market_avg_30d_eur": 150, "notes": "ATX 3.1"}
+        sku_match = {"label": "Corsair RM850x (2024)", "ean": "840006667445", "keepa_asin": "B0D9C1DT62"}
+        cg_url = "https://www.comparateur-gamer.fr/prix/corsair-rm850x"
+        res_ok = fetch_prices.parse_comparateur_gamer(cg_url, cg_html, sku_match, comp_psu, sample_policy(), now)
+        off_ok = res_ok["reliable_offers"][0]
+        self.assertEqual(off_ok["url"], "https://www.amazon.fr/dp/B0D9C1DT62")
+        self.assertNotIn("tag=", off_ok["url"])
+        self.assertEqual(off_ok["source"], "comparateur-gamer.fr")
+        self.assertEqual(update_and_render.link_button_label(off_ok["url"]), "Voir l'offre")
+
+        cg_html_mismatch = cg_html.replace("B0D9C1DT62", "B0DIFFEREN")
+        res_mm = fetch_prices.parse_comparateur_gamer(cg_url, cg_html_mismatch, sku_match, comp_psu, sample_policy(), now)
+        self.assertEqual(res_mm["reliable_offers"][0]["url"], cg_url)
+
+        comp_multi = {
+            "name": "RAM",
+            "target_price_eur": 660,
+            "market_avg_30d_eur": 700,
+            "historical_low_eur": 650,
+            "tracked_skus": [
+                {"label": "Corsair Vengeance (CMK32GX5M2B6000Z30 / Noir)", "mpn": "CMK32GX5M2B6000Z30", "keepa_asin": "B0CBRJ63RT"},
+                {"label": "G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir)", "mpn": "F5-6000J3038F16GX2-TZ5N"},
+            ],
+        }
+        self.assertEqual(common.find_asin_for_component(comp_multi, "Corsair Vengeance (CMK32GX5M2B6000Z30 / Noir)"), "B0CBRJ63RT")
+        self.assertEqual(common.find_asin_for_component(comp_multi, "Kit CMK32GX5M2B6000Z30"), "B0CBRJ63RT")
+        self.assertEqual(common.find_asin_for_component(comp_multi, "Corsair Vengeance (autre info)"), "B0CBRJ63RT")
+        self.assertIsNone(common.find_asin_for_component(comp_multi, "G.Skill Trident Z5 Neo (F5-6000J3038F16GX2-TZ5N / Noir)"))
+
+        base_item = {
+            "comp": comp_multi,
+            "row": {"variant": "Corsair Vengeance (CMK32GX5M2B6000Z30 / Noir)", "merchant": "Amazon.fr", "total_eur": "650.00", "shipping_eur": "0.00", "url": "https://www.amazon.fr/dp/B0CBRJ63RT"},
+            "status_reason": "test",
+            "critical_stock": False,
+        }
+        html_buy = update_and_render.build_row_html({**base_item, "status": "ACHETER"}, False)
+        html_watch = update_and_render.build_row_html({**base_item, "status": "SURVEILLER"}, False)
+        html_wait = update_and_render.build_row_html({**base_item, "status": "ATTENDRE"}, False)
+        for h in (html_buy, html_watch):
+            self.assertIn("https://keepa.com/#!product/4-B0CBRJ63RT", h)
+            self.assertIn("https://www.amazon.de/dp/B0CBRJ63RT", h)
+        self.assertNotIn("keepa.com", html_wait)
+        self.assertNotIn("amazon.de/dp/", html_wait)
+
+    def test_odr_expiry_reminder_flash_trigger_and_validate_warning(self) -> None:
+        cfg = make_test_cfg()
+        base_item = {
+            "comp": cfg["components"][0],
+            "row": {"variant": "V1", "merchant": "Alternate.fr", "total_eur": "180.00", "shipping_eur": "9.90", "url": "https://www.alternate.fr/p/1"},
+            "status": "SURVEILLER",
+            "status_reason": "net ODR",
+            "critical_stock": False,
+            "active_odr": {"component": "Boîtier Test", "label": "ODR", "amount_eur": 20, "valid_until": "2027-01-03"},
+        }
+        h_j2 = update_and_render.build_row_html(base_item, False, run_date="2027-01-01")
+        h_j0 = update_and_render.build_row_html(base_item, False, run_date="2027-01-03")
+        h_j5 = update_and_render.build_row_html(base_item, False, run_date="2026-12-29")
+        self.assertIn("⚠ expire J-2 !", h_j2)
+        self.assertIn("⚠ expire aujourd&#x27;hui !", h_j0)
+        self.assertNotIn("expire", h_j5)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            cfg_path = tdir / "components.json"
+            csv_path = tdir / "price_history.csv"
+            html_path = tdir / "rapport.html"
+            dash_path = tdir / "index.html"
+            state_path = tdir / "last_run_state.json"
+            var_path = tdir / "variants_latest.json"
+            log_path = tdir / "runs_log.jsonl"
+
+            cfg_flash = make_test_cfg()
+            cfg_flash["active_odr"] = [{"component": "Boîtier Test", "label": "ODR Hiver", "amount_eur": 20, "valid_until": "2027-01-03"}]
+            cfg_path.write_text(json.dumps(cfg_flash), encoding="utf-8")
+            # Morning price 190 -> 190 - 20 = 170 > 165 target
+            csv_path.write_text(
+                "date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n"
+                "2027-01-01,Boîtier Test,V1,180.10,9.90,190.00,Alternate.fr,https://www.alternate.fr/p/1,true\n"
+                "2027-01-01,CPU Test,Boxed,440.00,0.00,440.00,Galaxus.fr,https://www.galaxus.fr/p/1,true\n",
+                encoding="utf-8",
+            )
+            dash_path.write_text(
+                '<!-- VEILLE_EMBED_START --><script id="veille-embed-data">window.__VEILLE_EMBED__ = null;</script><!-- VEILLE_EMBED_END -->',
+                encoding="utf-8",
+            )
+            # Evening flash: 184 -> 184 - 20 = 164 <= 165 target (less than 5% drop, so only ODR crossing triggers!)
+            snap_path = tdir / "snap.json"
+            snap_path.write_text(
+                json.dumps(
+                    {
+                        "fetched_at_iso": "2027-01-01T18:30:00+01:00",
+                        "components": {
+                            "Boîtier Test": {
+                                "best_offer": {"price_eur": 174.10, "shipping_eur": 9.90, "total_eur": 184.00, "merchant": "Alternate.fr", "sku_label": "V1", "url": "https://www.alternate.fr/p/1", "corroborated": True},
+                                "reliable_in_stock_count": 3,
+                            },
+                            "CPU Test": {
+                                "best_offer": {"price_eur": 440.00, "shipping_eur": 0.00, "total_eur": 440.00, "merchant": "Galaxus.fr", "sku_label": "Boxed", "url": "https://www.galaxus.fr/p/1", "corroborated": True},
+                                "reliable_in_stock_count": 4,
+                            },
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+            res1 = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out1 = json.loads(res1.stdout)
+            self.assertTrue(out1["alerte_soir"])
+            self.assertIn("NET ODR ≤ CIBLE", html_path.read_text(encoding="utf-8"))
+
+            res2 = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--log-file", str(log_path), "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out2 = json.loads(res2.stdout)
+            self.assertFalse(out2["alerte_soir"])
+            self.assertEqual(out2["files_modified"], [])
+
+            # Validate non-blocking expired ODR warning + blocking invalid promo_pages URL
+            cfg_exp = make_test_cfg()
+            cfg_exp["active_odr"] = [{"component": "Boîtier Test", "label": "Old", "amount_eur": 20, "valid_until": "2026-12-20"}]
+            cfg_path.write_text(json.dumps(cfg_exp), encoding="utf-8")
+            update_and_render.embed_dashboard_data(dash_path, cfg_exp, csv_path.read_text(encoding="utf-8"), None, None, "2027-01-01")
+            proc_v = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "validate.py"), "--config", str(cfg_path), "--csv", str(csv_path), "--html", str(html_path)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc_v.returncode, 0, proc_v.stderr)
+            self.assertIn("VALIDATION OK", proc_v.stdout)
+            self.assertIn("WARNING: Expired active_odr[0]", proc_v.stderr)
+
+            cfg_bad_pp = make_test_cfg()
+            cfg_bad_pp["promo_pages"] = {"ldlc": "not-a-url"}
+            cfg_path.write_text(json.dumps(cfg_bad_pp), encoding="utf-8")
+            errs: list[str] = []
+            validate.validate_config(cfg_path, errs)
+            self.assertTrue(any("promo_pages['ldlc']" in e for e in errs))
+
 
 if __name__ == "__main__":
     unittest.main()

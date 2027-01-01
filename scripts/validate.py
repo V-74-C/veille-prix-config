@@ -120,6 +120,15 @@ def validate_config(cfg_path: Path, errors: list[str]) -> dict | None:
         if odr.get("valid_until") and not is_valid_iso_date(str(odr["valid_until"])):
             fail(errors, f"active_odr[{idx}] invalid valid_until '{odr['valid_until']}'")
 
+    if "promo_pages" in cfg:
+        pp = cfg["promo_pages"]
+        if not isinstance(pp, dict):
+            fail(errors, "promo_pages must be an object mapping merchant key to URL")
+        else:
+            for k, uv in pp.items():
+                if uv and not is_valid_http_url(uv):
+                    fail(errors, f"promo_pages['{k}'] invalid URL '{uv}'")
+
     return cfg
 
 
@@ -408,6 +417,24 @@ def validate_auxiliary_files(base_dir: Path, cfg: dict, csv_path: Path, errors: 
                     fail(errors, f"{dash} embedded JSON invalid: {exc}")
 
 
+def check_odr_warnings(cfg: dict, rows: list[dict[str, str]], warnings: list[str]) -> None:
+    if not rows:
+        return
+    latest_date = max(r["date"] for r in rows if is_valid_iso_date(str(r.get("date", "")))) if any(
+        is_valid_iso_date(str(r.get("date", ""))) for r in rows
+    ) else ""
+    if not latest_date:
+        return
+    for idx, odr in enumerate(cfg.get("active_odr", [])):
+        if not isinstance(odr, dict):
+            continue
+        vu = str(odr.get("valid_until") or "")
+        if vu and is_valid_iso_date(vu) and vu < latest_date:
+            warnings.append(
+                f"Expired active_odr[{idx}] for '{odr.get('component')}' (valid_until {vu} < {latest_date}) — consider removing from components.json"
+            )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate veille-prix-config files before commit & email.")
     parser.add_argument("--config", default="components.json")
@@ -417,6 +444,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     errors: list[str] = []
+    warnings: list[str] = []
     cfg_path = Path(args.config)
     csv_path = Path(args.csv)
     html_path = Path(args.html)
@@ -429,6 +457,10 @@ def main(argv: list[str] | None = None) -> int:
             validate_target_lock(cfg_path, cfg, args.check_targets_ref, errors)
         validate_html(html_path, cfg, rows, errors)
         validate_auxiliary_files(cfg_path.resolve().parent, cfg, csv_path, errors)
+        check_odr_warnings(cfg, rows, warnings)
+
+    for w in warnings:
+        print(f"WARNING: {w}", file=sys.stderr)
 
     if errors:
         print("VALIDATION FAILED:", file=sys.stderr)

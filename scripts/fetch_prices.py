@@ -1575,6 +1575,66 @@ def dedupe_freshness_wins(
     return [o for o in best.values() if _is_eligible_offer(o)]
 
 
+def filter_indirect_comparator_outliers(
+    primary_offers: list[dict[str, Any]], gap_pct: float = 18.0
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Quarantine cheapest comparateur-gamer.fr offers far below the 2nd merchant on the same SKU.
+
+    Direct merchant HTTP 200 pages (alternate.fr, infomaxparis.com, compumsa.eu) are never removed,
+    and single-merchant SKUs are never emptied.
+    """
+    if gap_pct <= 0 or not primary_offers:
+        return list(primary_offers), []
+
+    excluded_pairs: set[tuple[str, str]] = set()
+    outliers: list[dict[str, Any]] = []
+
+    by_sku: dict[str, list[dict[str, Any]]] = {}
+    for off in primary_offers:
+        by_sku.setdefault(str(off.get("sku_label", "")), []).append(off)
+
+    for sku_label, sku_offers in by_sku.items():
+        by_merchant: dict[str, dict[str, Any]] = {}
+        for off in sku_offers:
+            m_key = str(off.get("merchant", "")).lower()
+            cur = by_merchant.get(m_key)
+            if cur is None or float(off.get("total_eur", 0)) < float(cur.get("total_eur", 0)):
+                by_merchant[m_key] = off
+
+        ranked = sorted(by_merchant.values(), key=lambda o: float(o.get("total_eur", 0)))
+        while len(ranked) >= 2:
+            cand = ranked[0]
+            nxt = ranked[1]
+            if cand.get("source") != "comparateur-gamer.fr":
+                break
+            cand_total = float(cand.get("total_eur", 0))
+            nxt_total = float(nxt.get("total_eur", 0))
+            if nxt_total <= 0 or cand_total > nxt_total * (1.0 - gap_pct / 100.0):
+                break
+            gap = round((cand_total / nxt_total - 1.0) * 100.0, 1)
+            annotated = dict(cand)
+            annotated["corroborated"] = False
+            annotated["suspect_outlier"] = True
+            annotated["outlier_gap_pct"] = gap
+            annotated["outlier_reference_merchant"] = nxt["merchant"]
+            annotated["outlier_reference_total_eur"] = nxt["total_eur"]
+            annotated["exclude_reason"] = f"indirect_comparator_outlier:{gap:.1f}%_vs_{nxt['merchant']}"
+            outliers.append(annotated)
+            excluded_pairs.add((sku_label, str(cand.get("merchant", "")).lower()))
+            ranked.pop(0)
+
+    if not excluded_pairs:
+        return list(primary_offers), []
+
+    kept = [
+        o
+        for o in primary_offers
+        if (str(o.get("sku_label", "")), str(o.get("merchant", "")).lower()) not in excluded_pairs
+    ]
+    outliers.sort(key=lambda o: float(o.get("total_eur", 0)))
+    return kept, outliers
+
+
 def _first_sku_url(sku: dict[str, Any]) -> str:
     for k in ("comparateur_gamer", "alternate", "infomax", "compumsa", "idealo", "cybertek"):
         if sku.get(k):
@@ -1910,6 +1970,7 @@ def main() -> int:
     rules = cfg.get("pricing_rules", {})
     crit_max_merchants = int(rules.get("critical_stock_max_merchants", 1))
     bundle_min_saving_pct = float(rules.get("bundle_min_saving_pct", 10))
+    comparator_outlier_gap_pct = float(rules.get("comparator_outlier_gap_pct", 18.0))
     promo_rules = parse_promo_rules(args.promo_rule)
 
     tasks: list[dict[str, Any]] = []
@@ -1973,6 +2034,9 @@ def main() -> int:
         non_stale_excluded = [o for o in all_excluded if o.get("exclude_reason") != "stale_morning_cg"]
         deduped = dedupe_freshness_wins(all_reliable, all_offers=all_reliable + non_stale_excluded)
         primary = sorted([o for o in deduped if not o.get("reference_only")], key=lambda o: o["total_eur"])
+        primary, outlier_offers = filter_indirect_comparator_outliers(
+            primary, gap_pct=comparator_outlier_gap_pct
+        )
         reference = sorted([o for o in deduped if o.get("reference_only")], key=lambda o: o["total_eur"])
 
         for off in primary:
@@ -2027,6 +2091,7 @@ def main() -> int:
             "variants_summary": v_summary,
             "offers_primary": primary,
             "offers_reference": reference,
+            "unverified_outlier_offers": outlier_offers,
             "reliable_merchants": unique_merchants,
             "reliable_in_stock_count": merch_count,
             "stale_morning_cg_count": stale_cg_count,
@@ -2139,6 +2204,12 @@ def main() -> int:
                 )
         else:
             print(f"- {name}: AUCUNE OFFRE FRAÎCHE FIABLE EN STOCK")
+        for out_off in info.get("unverified_outlier_offers") or []:
+            print(
+                f"    ⚠ Offre comparateur non corroborée "
+                f"({out_off['outlier_gap_pct']:.1f} % vs {out_off['outlier_reference_merchant']} {out_off['outlier_reference_total_eur']:.2f} €) : "
+                f"{out_off['merchant']} {out_off['total_eur']:.2f} € — à vérifier en direct"
+            )
         for e in [s for s in info["sources"] if s.get("error") and s.get("error_kind") != "network"]:
             print(f"    ! ERR {e['source']} ({e['sku_label']}): HTTP {e['http_status']} {e['error']}")
         for sk in [s for s in info["sources"] if s.get("skipped_antibot")]:

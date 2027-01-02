@@ -6,6 +6,7 @@ variants_latest.json, runs_log.jsonl, offline index.html embed, and render Gmail
 from __future__ import annotations
 
 import argparse
+import copy
 import csv
 import json
 import os
@@ -341,6 +342,21 @@ def build_row_html(
                 f'Stock immédiat : {esc(imm_off["merchant"])} {esc(fmt_eur(float(imm_off["total_eur"])))}</div>'
             )
 
+    outlier_line_html = ""
+    outlier_offers = item.get("unverified_outlier_offers") or []
+    if outlier_offers:
+        o0 = outlier_offers[0]
+        o_url = o0.get("url") or "#"
+        o_gap = fmt_pct(float(o0.get("outlier_gap_pct", 0.0)))
+        o_ref_m = o0.get("outlier_reference_merchant") or "2e"
+        outlier_line_html = (
+            f'<div style="font-size:10px;color:#92400e;margin-top:3px;line-height:1.35;">'
+            f'⚠ Comparateur non vérifié : '
+            f'<a href="{esc(o_url)}" target="_blank" rel="noopener noreferrer" style="color:#92400e;font-weight:700;text-decoration:underline;">'
+            f'{esc(o0.get("merchant", ""))} {esc(fmt_eur(float(o0.get("total_eur", 0))))}</a> '
+            f'({esc(o_gap)} vs {esc(o_ref_m)}) — à vérifier en direct</div>'
+        )
+
     price_color = "#15803d" if status == "ACHETER" else "#0f172a"
     url = row.get("url", "#")
     btn_label = link_button_label(url)
@@ -383,7 +399,7 @@ def build_row_html(
                     <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top;width:23%;">
                       <div>{badges_html}</div>
                       <div style="font-size:11px;color:#475569;margin-top:4px;line-height:1.4;">{esc(short_note)}</div>
-                      {imm_line_html}
+                      {imm_line_html}{outlier_line_html}
                     </td>
                     <td style="padding:12px 8px;border-bottom:1px solid #e2e8f0;vertical-align:middle;text-align:center;width:10%;">
                       <a href="{esc(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:6px 8px;{btn_style}text-decoration:none;border-radius:6px;font-size:10.5px;font-weight:600;white-space:nowrap;">{esc(btn_label)}</a>{quick_links_html}
@@ -1289,7 +1305,94 @@ def _variants_content_changed(variants_path: Path, new_variants: dict[str, Any])
         old = json.loads(variants_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return True
-    return (old.get("date") != new_variants.get("date")) or (old.get("components") != new_variants.get("components"))
+    return (
+        (old.get("date") != new_variants.get("date"))
+        or (old.get("components") != new_variants.get("components"))
+        or (old.get("merchant_offers") != new_variants.get("merchant_offers"))
+    )
+
+
+def _apply_overrides_to_variants_snapshot(
+    variants_snap: dict[str, Any], meta_overrides: dict[str, Any]
+) -> dict[str, Any]:
+    """Return a deep copy of variants_snap synchronized with meta['override_best']."""
+    if not meta_overrides:
+        return variants_snap
+    out = copy.deepcopy(variants_snap)
+    comps_d = out.get("components")
+    if not isinstance(comps_d, dict):
+        return out
+    merchant_offers = out.setdefault("merchant_offers", {})
+
+    for comp_name, ov in meta_overrides.items():
+        if not isinstance(ov, dict):
+            continue
+        comp_entry = comps_d.get(comp_name)
+        if not isinstance(comp_entry, dict):
+            continue
+        try:
+            ov_price = round(float(ov["price_eur"]), 2)
+            ov_ship = round(float(ov["shipping_eur"]), 2)
+            ov_total = round(float(ov["total_eur"]), 2)
+        except (KeyError, TypeError, ValueError):
+            continue
+        ov_merch = str(ov.get("merchant") or "")
+        ov_label = str(ov.get("variant") or ov.get("sku_label") or "")
+        ov_url = str(ov.get("url") or "")
+        ov_source = str(ov.get("source") or "override")
+        ov_tier = str(ov.get("stock_tier") or "immediate")
+        ov_stock_text = str(ov.get("stock_text") or "En stock")
+
+        variants = comp_entry.get("variants")
+        matched_label = ov_label
+        if isinstance(variants, list) and variants:
+            target_v = None
+            if ov_label:
+                for v in variants:
+                    if str(v.get("sku_label") or "") == ov_label:
+                        target_v = v
+                        break
+            if target_v is None and len(variants) == 1:
+                target_v = variants[0]
+            if target_v is not None:
+                matched_label = str(target_v.get("sku_label") or ov_label)
+                target_v["in_stock"] = True
+                target_v["best_total_eur"] = ov_total
+                target_v["price_eur"] = ov_price
+                target_v["shipping_eur"] = ov_ship
+                if ov_merch:
+                    target_v["merchant"] = ov_merch
+                target_v["source"] = ov_source
+                if ov_url:
+                    target_v["url"] = ov_url
+                target_v["stock_tier"] = ov_tier
+                target_v["stock_text"] = ov_stock_text
+                in_stock_vs = sorted(
+                    [v for v in variants if v.get("in_stock", True) and v.get("best_total_eur") is not None],
+                    key=lambda v: float(v["best_total_eur"]),
+                )
+                oos_vs = [v for v in variants if not (v.get("in_stock", True) and v.get("best_total_eur") is not None)]
+                if in_stock_vs:
+                    cheapest = float(in_stock_vs[0]["best_total_eur"])
+                    for v in in_stock_vs:
+                        v["delta_vs_cheapest_eur"] = round(float(v["best_total_eur"]) - cheapest, 2)
+                comp_entry["variants"] = in_stock_vs + oos_vs
+
+        if ov_merch and isinstance(merchant_offers, dict):
+            m_bucket = merchant_offers.get(ov_merch)
+            if isinstance(m_bucket, dict):
+                prev_m_off = m_bucket.get(comp_name) if isinstance(m_bucket.get(comp_name), dict) else {}
+                m_bucket[comp_name] = {
+                    "sku_label": matched_label or str(prev_m_off.get("sku_label") or ""),
+                    "price_eur": ov_price,
+                    "shipping_eur": ov_ship,
+                    "total_eur": ov_total,
+                    "stock_tier": ov_tier,
+                    "optional": bool(prev_m_off.get("optional", comp_entry.get("optional", False))),
+                    "url": ov_url or str(prev_m_off.get("url") or ""),
+                }
+
+    return out
 
 
 def main() -> int:
@@ -1386,6 +1489,7 @@ def main() -> int:
     snap_comps = snapshot.get("components", {}) if snapshot else {}
     best_used_by_comp: dict[str, dict[str, Any]] = {}
     row_corroborated_map: dict[str, bool] = {}
+    replaced_old_totals: dict[str, float] = {}
 
     if not args.render_only and (snapshot or meta_overrides):
         run_dt_obj = datetime.strptime(run_date, "%Y-%m-%d")
@@ -1423,6 +1527,8 @@ def main() -> int:
                 row_updated = True
                 row_corroborated_map[name] = corroborated
             elif args.force_replace_today or new_total < float(existing["total_eur"]) - 0.001:
+                if args.force_replace_today:
+                    replaced_old_totals[name] = float(existing["total_eur"])
                 idx_old = next(
                     i for i, r in enumerate(rows) if r["date"] == run_date and r["component"] == name
                 )
@@ -1435,6 +1541,17 @@ def main() -> int:
             if row_updated or args.mode == "morning":
                 cur_low = comp.get("historical_low_eur")
                 low_allowed = corroborated and (best_tier != "supplier" or allow_supplier_for_buy)
+                if args.force_replace_today and name in replaced_old_totals and cur_low is not None:
+                    comp_all_totals = [float(r["total_eur"]) for r in rows if r["component"] == name]
+                    if comp_all_totals:
+                        min_csv_total = min(comp_all_totals)
+                        if (
+                            abs(float(cur_low) - replaced_old_totals[name]) < 0.01
+                            and float(cur_low) < min_csv_total - 0.001
+                        ):
+                            comp["historical_low_eur"] = round(min_csv_total, 2)
+                            cur_low = comp["historical_low_eur"]
+                            json_modified = True
                 if low_allowed and (cur_low is None or new_total < float(cur_low) - 0.001):
                     comp["historical_low_eur"] = new_total
                     json_modified = True
@@ -1670,6 +1787,7 @@ def main() -> int:
                 "stock_text": stock_text,
                 "shipping_unknown": shipping_unknown,
                 "best_immediate_offer": best_immediate_offer,
+                "unverified_outlier_offers": sc.get("unverified_outlier_offers") or [],
                 "variant_changed": variant_changed,
                 "short_note": short_note,
                 "active_odr": active_odr,
@@ -1737,7 +1855,12 @@ def main() -> int:
         else:
             subject = f"{prefix} {n_ev} nouvelle(s) alerte(s){deal_tag}{crit_tag} - Reste {rem_str}"
 
-    should_render = args.render_only or args.mode == "morning" or evening_triggered
+    should_render = (
+        args.render_only
+        or args.mode == "morning"
+        or evening_triggered
+        or (args.force_replace_today and csv_modified)
+    )
     html_written = False
     state_written = False
     variants_written = False
@@ -1766,6 +1889,8 @@ def main() -> int:
             files_modified.append(str(cfg_path))
         new_variants = snapshot.get("variants_snapshot")
         if new_variants:
+            if meta_overrides:
+                new_variants = _apply_overrides_to_variants_snapshot(new_variants, meta_overrides)
             allow_variants_write = (
                 (not is_flash)
                 or csv_modified

@@ -58,11 +58,11 @@
           "ean": "4711387781609",
           "keepa_asin": "B0DP5DQPRC",
           "in_stock": true,
-          "best_total_eur": 170.57,
-          "price_eur": 170.57,
+          "best_total_eur": 212.75,
+          "price_eur": 212.75,
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
-          "source": "comparateur-gamer.fr",
+          "source": "amazon.fr (vérifié en direct)",
           "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
           "stock_tier": "immediate",
           "stock_text": "En stock",
@@ -83,7 +83,7 @@
           "stock_tier": "immediate",
           "stock_text": "En stock",
           "in_stock_merchants_count": 4,
-          "delta_vs_cheapest_eur": 148.05
+          "delta_vs_cheapest_eur": 105.87
         }
       ]
     },
@@ -464,9 +464,9 @@
       },
       "Carte mère ATX B850 WiFi": {
         "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
-        "price_eur": 170.57,
+        "price_eur": 212.75,
         "shipping_eur": 0.0,
-        "total_eur": 170.57,
+        "total_eur": 212.75,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.amazon.fr/dp/B0DP5DQPRC"

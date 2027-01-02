@@ -1555,6 +1555,427 @@ class TestVeillePipeline(unittest.TestCase):
             validate.validate_config(cfg_path, errs)
             self.assertTrue(any("promo_pages['ldlc']" in e for e in errs))
 
+    def test_indirect_comparator_outlier_guard(self) -> None:
+        # 1. Outlier comparateur-gamer.fr (-21.7% vs Cdiscount) is quarantined
+        offers = [
+            {
+                "source": "comparateur-gamer.fr",
+                "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                "merchant": "Amazon.fr",
+                "price_eur": 170.57,
+                "shipping_eur": 0.0,
+                "total_eur": 170.57,
+                "corroborated": True,
+                "stock_tier": "immediate",
+                "stock_text": "En stock",
+                "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
+            },
+            {
+                "source": "comparateur-gamer.fr",
+                "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                "merchant": "Cdiscount",
+                "price_eur": 212.90,
+                "shipping_eur": 4.99,
+                "total_eur": 217.89,
+                "corroborated": True,
+                "stock_tier": "immediate",
+                "stock_text": "En stock",
+                "url": "https://www.comparateur-gamer.fr/prix/asus-tuf-gaming-b850-plus-wifi-4711387781609",
+            },
+        ]
+        kept, outliers = fetch_prices.filter_indirect_comparator_outliers(offers, gap_pct=18.0)
+        self.assertEqual(len(kept), 1)
+        self.assertEqual(kept[0]["merchant"], "Cdiscount")
+        self.assertEqual(len(outliers), 1)
+        out0 = outliers[0]
+        self.assertFalse(out0["corroborated"])
+        self.assertTrue(out0["suspect_outlier"])
+        self.assertEqual(out0["outlier_gap_pct"], -21.7)
+        self.assertEqual(out0["outlier_reference_merchant"], "Cdiscount")
+        self.assertEqual(out0["outlier_reference_total_eur"], 217.89)
+        self.assertIn("indirect_comparator_outlier:-21.7%_vs_Cdiscount", out0["exclude_reason"])
+
+        # 2. Direct HTTP 200 offer (-25%) is never excluded
+        direct_offers = [
+            {
+                "source": "compumsa.eu",
+                "sku_label": "SKU-A",
+                "merchant": "Compumsa.eu",
+                "total_eur": 150.0,
+                "corroborated": True,
+            },
+            {
+                "source": "alternate.fr",
+                "sku_label": "SKU-A",
+                "merchant": "Alternate.fr",
+                "total_eur": 200.0,
+                "corroborated": True,
+            },
+        ]
+        kept_d, outliers_d = fetch_prices.filter_indirect_comparator_outliers(direct_offers, gap_pct=18.0)
+        self.assertEqual(len(kept_d), 2)
+        self.assertEqual(outliers_d, [])
+
+        # 3. Gap < 18% (-15.1%) is kept
+        close_offers = [
+            {
+                "source": "comparateur-gamer.fr",
+                "sku_label": "SKU-B",
+                "merchant": "Amazon.fr",
+                "total_eur": 185.0,
+                "corroborated": True,
+            },
+            {
+                "source": "comparateur-gamer.fr",
+                "sku_label": "SKU-B",
+                "merchant": "Cdiscount",
+                "total_eur": 217.89,
+                "corroborated": True,
+            },
+        ]
+        kept_c, outliers_c = fetch_prices.filter_indirect_comparator_outliers(close_offers, gap_pct=18.0)
+        self.assertEqual(len(kept_c), 2)
+        self.assertEqual(outliers_c, [])
+
+        # 4. Single-merchant SKU is never emptied
+        solo = [
+            {
+                "source": "comparateur-gamer.fr",
+                "sku_label": "SKU-SOLO",
+                "merchant": "Amazon.fr",
+                "total_eur": 120.0,
+                "corroborated": True,
+            }
+        ]
+        kept_s, outliers_s = fetch_prices.filter_indirect_comparator_outliers(solo, gap_pct=18.0)
+        self.assertEqual(len(kept_s), 1)
+        self.assertEqual(outliers_s, [])
+
+        # 5. Render warning note without ACHETER, historical_low corruption, or alerte_soir
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            cfg = {
+                "currency": "EUR",
+                "region": "FR",
+                "pricing_rules": {
+                    "auto_update_targets": False,
+                    "allow_supplier_for_buy": False,
+                    "window_days": 30,
+                    "target_discount_pct": 8,
+                    "min_days_for_rolling_avg": 7,
+                    "watch_margin_pct": 7,
+                    "watch_drop_7d_pct": 3,
+                    "critical_stock_max_merchants": 1,
+                    "critical_stock_max_units": 5,
+                    "bundle_min_saving_pct": 10,
+                },
+                "merchants_policy": sample_policy(),
+                "active_odr": [],
+                "components": [
+                    {
+                        "name": "Carte mère Test",
+                        "category": "Carte mère",
+                        "status": "watching",
+                        "purchased": None,
+                        "buy_group": "noyau_14j",
+                        "optional": False,
+                        "market_avg_30d_eur": 218,
+                        "historical_low_eur": 212.75,
+                        "target_price_eur": 185,
+                        "max_price_eur": None,
+                        "tracked_skus": [{"label": "ASUS TUF Gaming B850-Plus WiFi (ATX)", "keepa_asin": "B0DP5DQPRC"}],
+                    }
+                ],
+            }
+            cfg_path = tdir / "components.json"
+            csv_path = tdir / "price_history.csv"
+            html_path = tdir / "rapport.html"
+            state_path = tdir / "last_run_state.json"
+            snap_path = tdir / "snap.json"
+            dash_path = tdir / "index.html"
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+            csv_path.write_text(
+                "date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n"
+                "2027-01-01,Carte mère Test,ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.amazon.fr/dp/B0DP5DQPRC,true\n",
+                encoding="utf-8",
+            )
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "date": "2027-01-01",
+                        "mode": "morning",
+                        "critical_stock_components": [],
+                        "reliable_in_stock_counts": {"Carte mère Test": 3},
+                        "stock_units": {},
+                        "best_prices_eur": {"Carte mère Test": 212.75},
+                        "seen_deal_urls": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            dash_path.write_text("<!-- VEILLE_EMBED_START -->\n<!-- VEILLE_EMBED_END -->\n", encoding="utf-8")
+            snap_path.write_text(
+                json.dumps(
+                    {
+                        "date": "2027-01-01",
+                        "components": {
+                            "Carte mère Test": {
+                                "best_offer": kept[0],
+                                "best_immediate_offer": kept[0],
+                                "unverified_outlier_offers": outliers,
+                                "reliable_in_stock_count": 3,
+                            }
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--dashboard", str(dash_path),
+                    "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out = json.loads(res.stdout)
+            self.assertFalse(out["alerte_soir"])
+            self.assertEqual(out["buy_count"], 0)
+            self.assertFalse(out["json_modified"])
+            cfg_after = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg_after["components"][0]["historical_low_eur"], 212.75)
+
+            # Render HTML explicitly to verify outlier warning line
+            subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--dashboard", str(dash_path),
+                    "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--render-only", "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            rendered = html_path.read_text(encoding="utf-8")
+            self.assertIn("Comparateur non vérifié", rendered)
+            self.assertIn("170,57 €", rendered)
+            self.assertIn("Cdiscount", rendered)
+            self.assertNotIn("ACHETER</span>", rendered)
+
+    def test_force_replace_today_rectificatif_evening(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tdir = Path(tmp)
+            comp_name = "Carte mère ATX B850 WiFi"
+            cfg = {
+                "currency": "EUR",
+                "region": "FR",
+                "pricing_rules": {
+                    "auto_update_targets": False,
+                    "allow_supplier_for_buy": False,
+                    "window_days": 30,
+                    "target_discount_pct": 8,
+                    "min_days_for_rolling_avg": 7,
+                    "watch_margin_pct": 7,
+                    "watch_drop_7d_pct": 3,
+                    "critical_stock_max_merchants": 1,
+                    "critical_stock_max_units": 5,
+                    "bundle_min_saving_pct": 10,
+                },
+                "merchants_policy": sample_policy(),
+                "active_odr": [],
+                "components": [
+                    {
+                        "name": comp_name,
+                        "category": "Carte mère",
+                        "status": "watching",
+                        "purchased": None,
+                        "buy_group": "noyau_14j",
+                        "optional": False,
+                        "market_avg_30d_eur": 218,
+                        "historical_low_eur": 170.57,
+                        "target_price_eur": 185,
+                        "max_price_eur": None,
+                        "tracked_skus": [
+                            {"label": "ASUS TUF Gaming B850-Plus WiFi (ATX)", "keepa_asin": "B0DP5DQPRC"},
+                            {"label": "MSI MAG B850 Tomahawk MAX WiFi (ATX)", "keepa_asin": "B0DPKVF29H"},
+                        ],
+                    }
+                ],
+            }
+            cfg_path = tdir / "components.json"
+            csv_path = tdir / "price_history.csv"
+            html_path = tdir / "rapport.html"
+            state_path = tdir / "last_run_state.json"
+            var_path = tdir / "variants_latest.json"
+            dash_path = tdir / "index.html"
+            snap_path = tdir / "snap.json"
+            meta_path = tdir / "meta.json"
+            cfg_path.write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+            csv_path.write_text(
+                "date,component,variant,price_eur,shipping_eur,total_eur,merchant,url,in_stock\n"
+                f"2026-12-31,{comp_name},ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr,https://www.amazon.fr/dp/B0DP5DQPRC,true\n"
+                f"2027-01-01,{comp_name},ASUS TUF Gaming B850-Plus WiFi (ATX),170.57,0.00,170.57,Amazon.fr,https://www.amazon.fr/dp/B0DP5DQPRC,true\n",
+                encoding="utf-8",
+            )
+            dash_path.write_text("<!-- VEILLE_EMBED_START -->\n<!-- VEILLE_EMBED_END -->\n", encoding="utf-8")
+            state_path.write_text(
+                json.dumps(
+                    {
+                        "date": "2027-01-01",
+                        "mode": "evening",
+                        "critical_stock_components": [],
+                        "reliable_in_stock_counts": {comp_name: 4},
+                        "stock_units": {},
+                        "best_prices_eur": {comp_name: 170.57},
+                        "seen_deal_urls": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            snap_path.write_text(
+                json.dumps(
+                    {
+                        "date": "2027-01-01",
+                        "components": {
+                            comp_name: {
+                                "best_offer": {
+                                    "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                                    "merchant": "Amazon.fr",
+                                    "price_eur": 170.57,
+                                    "shipping_eur": 0.0,
+                                    "total_eur": 170.57,
+                                    "corroborated": True,
+                                    "stock_tier": "immediate",
+                                    "stock_text": "En stock",
+                                    "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
+                                },
+                                "reliable_in_stock_count": 4,
+                            }
+                        },
+                        "variants_snapshot": {
+                            "date": "2027-01-01",
+                            "components": {
+                                comp_name: {
+                                    "category": "Carte mère",
+                                    "optional": False,
+                                    "target_price_eur": 185,
+                                    "variants": [
+                                        {
+                                            "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                                            "in_stock": True,
+                                            "best_total_eur": 170.57,
+                                            "price_eur": 170.57,
+                                            "shipping_eur": 0.0,
+                                            "merchant": "Amazon.fr",
+                                            "source": "comparateur-gamer.fr",
+                                            "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
+                                            "stock_tier": "immediate",
+                                            "stock_text": "En stock",
+                                            "delta_vs_cheapest_eur": 0.0,
+                                        },
+                                        {
+                                            "sku_label": "MSI MAG B850 Tomahawk MAX WiFi (ATX)",
+                                            "in_stock": True,
+                                            "best_total_eur": 318.62,
+                                            "price_eur": 318.62,
+                                            "shipping_eur": 0.0,
+                                            "merchant": "Amazon.fr",
+                                            "source": "comparateur-gamer.fr",
+                                            "url": "https://www.amazon.fr/dp/B0DPKVF29H",
+                                            "stock_tier": "immediate",
+                                            "stock_text": "En stock",
+                                            "delta_vs_cheapest_eur": 148.05,
+                                        },
+                                    ],
+                                }
+                            },
+                            "merchant_offers": {
+                                "Amazon.fr": {
+                                    comp_name: {
+                                        "sku_label": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                                        "price_eur": 170.57,
+                                        "shipping_eur": 0.0,
+                                        "total_eur": 170.57,
+                                        "stock_tier": "immediate",
+                                        "optional": False,
+                                        "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
+                                    }
+                                }
+                            },
+                        },
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            meta_path.write_text(
+                json.dumps(
+                    {
+                        "override_best": {
+                            comp_name: {
+                                "variant": "ASUS TUF Gaming B850-Plus WiFi (ATX)",
+                                "price_eur": 212.75,
+                                "shipping_eur": 0.0,
+                                "total_eur": 212.75,
+                                "merchant": "Amazon.fr",
+                                "source": "amazon.fr (vérifié en direct)",
+                                "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
+                                "corroborated": True,
+                                "stock_tier": "immediate",
+                                "stock_text": "En stock",
+                            }
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            res = subprocess.run(
+                [
+                    sys.executable, str(SCRIPTS_DIR / "update_and_render.py"),
+                    "--config", str(cfg_path), "--csv", str(csv_path), "--out", str(html_path),
+                    "--state", str(state_path), "--variants", str(var_path), "--dashboard", str(dash_path),
+                    "--mode", "evening", "--date", "2027-01-01",
+                    "--snapshot", str(snap_path), "--meta", str(meta_path),
+                    "--force-replace-today", "--no-push",
+                ],
+                capture_output=True, text=True, check=True,
+            )
+            out = json.loads(res.stdout)
+            self.assertTrue(out["csv_modified"])
+            self.assertTrue(out["json_modified"])
+            self.assertTrue(out["html_written"])
+            self.assertTrue(out["variants_written"])
+            self.assertFalse(out["alerte_soir"])
+
+            cfg_after = json.loads(cfg_path.read_text(encoding="utf-8"))
+            self.assertEqual(cfg_after["components"][0]["historical_low_eur"], 212.75)
+            self.assertEqual(cfg_after["components"][0]["target_price_eur"], 185)
+
+            csv_txt = csv_path.read_text(encoding="utf-8")
+            self.assertNotIn("170.57", csv_txt)
+            self.assertIn("2027-01-01," + comp_name + ",ASUS TUF Gaming B850-Plus WiFi (ATX),212.75,0.00,212.75,Amazon.fr", csv_txt)
+
+            var_after = json.loads(var_path.read_text(encoding="utf-8"))
+            vs = var_after["components"][comp_name]["variants"]
+            self.assertEqual(vs[0]["best_total_eur"], 212.75)
+            self.assertEqual(vs[0]["source"], "amazon.fr (vérifié en direct)")
+            self.assertEqual(vs[1]["delta_vs_cheapest_eur"], 105.87)
+            self.assertEqual(var_after["merchant_offers"]["Amazon.fr"][comp_name]["total_eur"], 212.75)
+
+            rendered = html_path.read_text(encoding="utf-8")
+            self.assertIn("212,75 €", rendered)
+
+            proc_v = subprocess.run(
+                [sys.executable, str(SCRIPTS_DIR / "validate.py"), "--config", str(cfg_path), "--csv", str(csv_path), "--html", str(html_path)],
+                capture_output=True, text=True,
+            )
+            self.assertEqual(proc_v.returncode, 0, proc_v.stderr)
+            self.assertIn("VALIDATION OK", proc_v.stdout)
+
 
 class TestPublishVeille(unittest.TestCase):
     def _make_repo(self, tmp: str) -> Path:

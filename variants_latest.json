@@ -1,6 +1,6 @@
 {
-  "date": "2027-01-01",
-  "fetched_at_iso": "2027-01-01T18:30:51.442640+01:00",
+  "date": "2027-01-02",
+  "fetched_at_iso": "2027-01-02T09:15:49.820795+01:00",
   "components": {
     "Thermaltake The Tower 600 - Bumblebee": {
       "category": "Boîtier",
@@ -62,7 +62,7 @@
           "price_eur": 212.75,
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
-          "source": "amazon.fr (vérifié en direct)",
+          "source": "comparateur-gamer.fr",
           "url": "https://www.amazon.fr/dp/B0DP5DQPRC",
           "stock_tier": "immediate",
           "stock_text": "En stock",
@@ -365,8 +365,8 @@
           "ean": "840006667445",
           "keepa_asin": "B0D9C1DT62",
           "in_stock": true,
-          "best_total_eur": 142.49,
-          "price_eur": 142.49,
+          "best_total_eur": 146.9,
+          "price_eur": 146.9,
           "shipping_eur": 0.0,
           "merchant": "Amazon.fr",
           "source": "comparateur-gamer.fr",
@@ -390,7 +390,7 @@
           "stock_tier": "supplier",
           "stock_text": "Fourn. 1 à 3 jours",
           "in_stock_merchants_count": 4,
-          "delta_vs_cheapest_eur": 36.86
+          "delta_vs_cheapest_eur": 32.45
         }
       ]
     }
@@ -455,9 +455,9 @@
     "Amazon.fr": {
       "Alimentation 850W ATX 3.1": {
         "sku_label": "Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)",
-        "price_eur": 142.49,
+        "price_eur": 146.9,
         "shipping_eur": 0.0,
-        "total_eur": 142.49,
+        "total_eur": 146.9,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.amazon.fr/dp/B0D9C1DT62"
@@ -858,18 +858,18 @@
       },
       "AMD Ryzen 7 9800X3D": {
         "sku_label": "Boxed (boîte / sans ventirad)",
-        "price_eur": 463.4,
+        "price_eur": 462.57,
         "shipping_eur": 0.0,
-        "total_eur": 463.4,
+        "total_eur": 462.57,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/amd-ryzen-7-9800x3d-4-7-ghz-5-2-ghz-730143315289"
       },
       "Alimentation 850W ATX 3.1": {
         "sku_label": "Corsair RM850x (2024) 850W ATX 3.1 (CP-9020270-EU / Noir)",
-        "price_eur": 151.99,
+        "price_eur": 159.9,
         "shipping_eur": 0.0,
-        "total_eur": 151.99,
+        "total_eur": 159.9,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/corsair-rm850x-2024-840006667445"
@@ -885,9 +885,9 @@
       },
       "RTX 5070 Ti 16 Go (Noire)": {
         "sku_label": "Gigabyte GeForce RTX 5070 Ti 16 Go Windforce OC SFF",
-        "price_eur": 2080.4,
+        "price_eur": 1988.62,
         "shipping_eur": 0.0,
-        "total_eur": 2080.4,
+        "total_eur": 1988.62,
         "stock_tier": "immediate",
         "optional": false,
         "url": "https://www.comparateur-gamer.fr/prix/gigabyte-geforce-rtx-5070-ti-windforce-oc-sff-16g-4719331355579"

@@ -1,7 +1,7 @@
 {
-  "date": "2027-01-01",
-  "mode": "evening",
-  "updated_at_iso": "2027-01-02T01:06:33.721581+01:00",
+  "date": "2027-01-02",
+  "mode": "morning",
+  "updated_at_iso": "2027-01-02T09:20:32.019111+01:00",
   "critical_stock_components": [
     "Thermaltake The Tower 600 - Bumblebee"
   ],
@@ -24,7 +24,7 @@
     "32 Go (2x16 Go) DDR5-6000 CL30 (Noir)": 656.35,
     "NZXT Kraken Elite 360 (Noir, non-RGB)": 243.35,
     "SSD NVMe M.2 2 To (optionnel)": 450.9,
-    "Alimentation 850W ATX 3.1": 142.49
+    "Alimentation 850W ATX 3.1": 146.9
   },
   "seen_deal_urls": [
     "https://www.dealabs.com/bons-plans/carte-mere-asus-tuf-gaming-b850-plus-wifi-3496782?utm_source=rss&utm_medium=rss&utm_campaign=group-informatique&utm_content=carte-mere-asus-tuf-gaming-b850-plus-wifi-3496782"
